@@ -336,6 +336,71 @@
   margin-bottom: var(--s4);
 }
 
+/* Huy hiệu vai trò & danh sách phiên đăng nhập */
+.sprylo .role-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+.sprylo .session-list {
+  display: grid;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.sprylo .session-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s4);
+  flex-wrap: wrap;
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--paper);
+}
+.sprylo .session-card.is-current {
+  border-color: var(--indigo-line);
+  background: linear-gradient(180deg, var(--indigo-soft), var(--paper) 80%);
+}
+.sprylo .session-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.sprylo .session-tag {
+  background: var(--indigo);
+  color: var(--paper);
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+.sprylo .session-meta {
+  font-family: var(--ff-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-mute);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.sprylo .alert-details {
+  margin: var(--s2) 0 0 var(--s4);
+  padding: 0;
+  list-style: disc;
+}
+
 .sprylo .loading {
   text-align: center;
   padding: var(--s9) 0;

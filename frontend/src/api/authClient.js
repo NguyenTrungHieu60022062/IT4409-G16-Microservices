@@ -1,0 +1,401 @@
+/**
+ * Tầng gọi API cho Auth Service (:8081) và User Service (:8082).
+ *
+ * Nguyên tắc bảo mật:
+ * - Access token (JWT RS256, hạn 15 phút) CHỈ giữ trong bộ nhớ RAM của module, KHÔNG lưu vào
+ *   localStorage / sessionStorage để tránh bị đánh cắp nếu có lỗ hổng XSS.
+ * - Refresh token nằm trong cookie HttpOnly (Path=/api/auth, SameSite=Strict) do trình duyệt tự giữ.
+ * - Khi F5 trang hoặc khi access token hết hạn (401), client tự gọi /api/auth/refresh theo cơ chế
+ *   single-flight (nhiều request song song dùng chung 1 lần refresh) và tự xử lý mã 409 trong
+ *   khoảng ân hạn (refresh-reuse-grace) khi mở nhiều tab.
+ */
+
+const AUTH_BASE = (import.meta.env.VITE_AUTH_API_URL ?? "http://localhost:8081").replace(/\/$/, "");
+const USER_BASE = (import.meta.env.VITE_USER_API_URL ?? "http://localhost:8082").replace(/\/$/, "");
+
+let accessToken = null;
+let refreshPromise = null;
+
+export class ApiError extends Error {
+  constructor(status, code, message, details = [], retryAfter = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = Array.isArray(details) ? details : [];
+    this.retryAfter = retryAfter;
+  }
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function setAccessToken(token) {
+  accessToken = token || null;
+}
+
+export function clearAccessToken() {
+  accessToken = null;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function parseJsonSafe(res) {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function toApiError(res, payload) {
+  const retryHeader = res.headers.get("Retry-After");
+  const retryAfter = retryHeader ? Number.parseInt(retryHeader, 10) : null;
+
+  if (res.status === 429) {
+    const waitMsg =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? ` Vui lòng thử lại sau ${retryAfter} giây.`
+        : " Vui lòng đợi ít phút rồi thử lại.";
+    return new ApiError(
+      429,
+      payload?.code || "TOO_MANY_REQUESTS",
+      (payload?.message || "Bạn thao tác quá nhiều lần.") + waitMsg,
+      payload?.details,
+      retryAfter
+    );
+  }
+
+  if (res.status >= 500 && !payload?.code) {
+    return new ApiError(
+      res.status,
+      "SERVICE_UNAVAILABLE",
+      "Không kết nối được tới dịch vụ Backend (hãy kiểm tra Auth Service :8081 và User Service :8082 đã chạy chưa)."
+    );
+  }
+
+  return new ApiError(
+    res.status,
+    payload?.code || `HTTP_${res.status}`,
+    payload?.message || "Yêu cầu không thành công. Vui lòng thử lại.",
+    payload?.details,
+    retryAfter
+  );
+}
+
+async function rawFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new ApiError(
+      0,
+      "NETWORK_ERROR",
+      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081 / :8082)."
+    );
+  }
+}
+
+/**
+ * Làm mới access token từ cookie HttpOnly refresh_token.
+ * Gộp các lời gọi đồng thời vào chung một Promise; nếu gặp 409 (tab khác vừa xoay token) thì thử lại 1 lần.
+ */
+export async function refreshSession() {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await rawFetch(`${AUTH_BASE}/api/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      if (res.ok) {
+        const data = await parseJsonSafe(res);
+        setAccessToken(data?.accessToken || null);
+        return data?.accessToken || null;
+      }
+
+      if (res.status === 409 && attempt === 0) {
+        await sleep(250);
+        continue;
+      }
+
+      clearAccessToken();
+      return null;
+    }
+    clearAccessToken();
+    return null;
+  })().finally(() => {
+    refreshPromise = null;
+  });
+
+  return refreshPromise;
+}
+
+async function request(baseUrl, path, { method = "GET", body, auth = true, includeCredentials = false } = {}) {
+  let token = accessToken;
+  if (auth && !token) {
+    token = await refreshSession();
+  }
+
+  const doCall = async (bearerToken) => {
+    const headers = { Accept: "application/json" };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    if (auth && bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    return rawFetch(`${baseUrl}${path}`, {
+      method,
+      headers,
+      credentials: includeCredentials ? "include" : "same-origin",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  };
+
+  let res = await doCall(token);
+
+  // Token vừa hết hạn 15 phút -> tự xoay vòng refresh token và gọi lại đúng 1 lần
+  if (auth && res.status === 401) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      res = await doCall(refreshed);
+    }
+  }
+
+  if (res.status === 204) return null;
+
+  const payload = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw toApiError(res, payload);
+  }
+  return payload;
+}
+
+// ===================================================================== Auth API (:8081)
+
+export const authApi = {
+  register(email, password) {
+    return request(AUTH_BASE, "/api/auth/register", {
+      method: "POST",
+      body: { email, password },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
+  async login(email, password, rememberMe) {
+    const data = await request(AUTH_BASE, "/api/auth/login", {
+      method: "POST",
+      body: { email, password, rememberMe: Boolean(rememberMe) },
+      auth: false,
+      includeCredentials: true,
+    });
+    setAccessToken(data?.accessToken || null);
+    return data;
+  },
+
+  async logout() {
+    try {
+      await request(AUTH_BASE, "/api/auth/logout", {
+        method: "POST",
+        auth: false,
+        includeCredentials: true,
+      });
+    } finally {
+      clearAccessToken();
+    }
+  },
+
+  async logoutAll() {
+    try {
+      await request(AUTH_BASE, "/api/auth/logout-all", {
+        method: "POST",
+        auth: true,
+        includeCredentials: true,
+      });
+    } finally {
+      clearAccessToken();
+    }
+  },
+
+  me() {
+    return request(AUTH_BASE, "/api/auth/me", {
+      method: "GET",
+      auth: true,
+      includeCredentials: true,
+    });
+  },
+
+  async changePassword(currentPassword, newPassword) {
+    await request(AUTH_BASE, "/api/auth/change-password", {
+      method: "POST",
+      body: { currentPassword, newPassword },
+      auth: true,
+      includeCredentials: true,
+    });
+    clearAccessToken();
+  },
+
+  sessions() {
+    return request(AUTH_BASE, "/api/auth/sessions", {
+      method: "GET",
+      auth: true,
+      includeCredentials: true,
+    });
+  },
+
+  revokeSession(sessionId) {
+    return request(AUTH_BASE, `/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      auth: true,
+      includeCredentials: true,
+    });
+  },
+};
+
+// ===================================================================== User API (:8082)
+
+export const userApi = {
+  getProfile() {
+    return request(USER_BASE, "/api/users/me", { method: "GET", auth: true });
+  },
+
+  updateProfile({ fullName, phone, dob }) {
+    return request(USER_BASE, "/api/users/me", {
+      method: "PUT",
+      body: {
+        fullName: fullName?.trim() ? fullName.trim() : null,
+        phone: phone?.trim() ? phone.trim() : null,
+        dob: dob || null,
+      },
+      auth: true,
+    });
+  },
+
+  listAddresses() {
+    return request(USER_BASE, "/api/users/me/addresses", { method: "GET", auth: true });
+  },
+
+  createAddress(address) {
+    return request(USER_BASE, "/api/users/me/addresses", {
+      method: "POST",
+      body: address,
+      auth: true,
+    });
+  },
+
+  updateAddress(id, address) {
+    return request(USER_BASE, `/api/users/me/addresses/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: address,
+      auth: true,
+    });
+  },
+
+  setDefaultAddress(id) {
+    return request(USER_BASE, `/api/users/me/addresses/${encodeURIComponent(id)}/default`, {
+      method: "PATCH",
+      auth: true,
+    });
+  },
+
+  deleteAddress(id) {
+    return request(USER_BASE, `/api/users/me/addresses/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      auth: true,
+    });
+  },
+};
+
+// ===================================================================== Password & Session Helpers
+
+const COMMON_WEAK = new Set([
+  "12345678",
+  "123456789",
+  "1234567890",
+  "password",
+  "password1",
+  "password123",
+  "qwerty123",
+  "qwertyuiop",
+  "abc12345",
+  "abcd1234",
+  "iloveyou",
+  "admin123",
+  "letmein1",
+  "welcome1",
+  "matkhau123",
+]);
+
+export function evaluatePassword(rawPassword, rawEmail = "") {
+  const pw = (rawPassword || "").normalize("NFKC");
+  if (!pw) return { score: 0, label: "", valid: false };
+
+  const chars = Array.from(pw);
+  const len = chars.length;
+  const lower = pw.toLowerCase();
+  const distinct = new Set(chars).size;
+
+  if (len < 8) {
+    return { score: 1, label: `Cần thêm ${8 - len} ký tự nữa (tối thiểu 8 ký tự).`, valid: false };
+  }
+  if (len > 128) {
+    return { score: 1, label: "Mật khẩu không được dài quá 128 ký tự.", valid: false };
+  }
+  if (distinct <= 2) {
+    return { score: 1, label: "Mật khẩu không được chỉ lặp lại một vài ký tự.", valid: false };
+  }
+  if (COMMON_WEAK.has(lower)) {
+    return { score: 1, label: "Mật khẩu này quá phổ biến và dễ bị đoán.", valid: false };
+  }
+
+  const normalizedEmail = (rawEmail || "").trim().toLowerCase();
+  if (normalizedEmail) {
+    const atIdx = normalizedEmail.indexOf("@");
+    const localPart = atIdx >= 0 ? normalizedEmail.slice(0, atIdx) : normalizedEmail;
+    if (lower === normalizedEmail || (localPart.length >= 4 && lower.includes(localPart))) {
+      return { score: 1, label: "Mật khẩu không được chứa email của bạn.", valid: false };
+    }
+  }
+
+  let variety = 0;
+  if (/\p{Ll}/u.test(pw)) variety++;
+  if (/\p{Lu}/u.test(pw)) variety++;
+  if (/\p{N}/u.test(pw)) variety++;
+  if (/[^\p{L}\p{N}]/u.test(pw)) variety++;
+
+  if (len >= 16 || (len >= 12 && variety >= 3)) {
+    return { score: 4, label: "Độ mạnh: Rất tốt", valid: true };
+  }
+  if (len >= 12 || (len >= 10 && variety >= 2)) {
+    return { score: 3, label: "Độ mạnh: Khá mạnh", valid: true };
+  }
+  return { score: 2, label: "Độ mạnh: Đạt yêu cầu (nên dài từ 12 ký tự để an toàn hơn)", valid: true };
+}
+
+export function describeUserAgent(ua) {
+  if (!ua) return "Thiết bị không xác định";
+  let browser = "Trình duyệt";
+  if (/Edg\//i.test(ua)) browser = "Microsoft Edge";
+  else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
+  else if (/Chrome\//i.test(ua)) browser = "Google Chrome";
+  else if (/Firefox\//i.test(ua)) browser = "Mozilla Firefox";
+  else if (/Safari\//i.test(ua)) browser = "Safari";
+
+  let os = "";
+  if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Android/i.test(ua)) os = "Android";
+  else if (/iPhone|iPad|iOS/i.test(ua)) os = "iOS";
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+
+  return os ? `${browser} trên ${os}` : browser;
+}
