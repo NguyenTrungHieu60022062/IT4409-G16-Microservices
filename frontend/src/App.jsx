@@ -1,4 +1,5 @@
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, NavLink } from "react-router-dom";
+
 import Account from "./pages/Account.jsx";
 import CartService from "./pages/CartServices.jsx";
 import Login from "./pages/Login.jsx";

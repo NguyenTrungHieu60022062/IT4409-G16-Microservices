@@ -1,0 +1,29 @@
+# --- Bí mật & biến môi trường: KHÔNG BAO GIỜ commit ---
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# --- Frontend / Node.js ---
+node_modules/
+**/node_modules/
+dist/
+build/
+coverage/
+
+# --- Backend / Spring Boot ---
+target/
+data/
+
+# --- Logs ---
+*.log
+npm-debug.log*
+
+# --- IDE / Hệ điều hành ---
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

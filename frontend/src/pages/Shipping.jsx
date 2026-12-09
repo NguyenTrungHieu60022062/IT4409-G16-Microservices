@@ -1,26 +1,85 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import SpryloShell from "../components/SpryloShell.jsx";
+import { authApi, shippingApi } from "../api/authClient.js";
+
+const LABELS = { WAITING_PICKUP: "Chờ lấy hàng", PICKED_UP: "Đã lấy hàng", IN_TRANSIT: "Đang vận chuyển", OUT_FOR_DELIVERY: "Đang giao", DELIVERED: "Đã giao", DELIVERY_FAILED: "Giao thất bại", RETURNED: "Đã hoàn về" };
+const NEXT = { WAITING_PICKUP: ["PICKED_UP", "DELIVERY_FAILED", "RETURNED"], PICKED_UP: ["IN_TRANSIT", "DELIVERY_FAILED", "RETURNED"], IN_TRANSIT: ["OUT_FOR_DELIVERY", "DELIVERY_FAILED", "RETURNED"], OUT_FOR_DELIVERY: ["DELIVERED", "DELIVERY_FAILED", "RETURNED"], DELIVERY_FAILED: ["OUT_FOR_DELIVERY", "RETURNED"], DELIVERED: [], RETURNED: [] };
+const date = (value) => value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "—";
 
 export default function Shipping() {
-  useEffect(() => {
-    document.title = "Vận chuyển | Sprylo";
-  }, []);
+  const navigate = useNavigate();
+  const [me, setMe] = useState(null);
+  const [shipments, setShipments] = useState([]);
+  const [form, setForm] = useState({ orderId: "", customerId: "", carrier: "", receiverName: "", receiverPhone: "", shippingAddress: "" });
+  const [trackingCode, setTrackingCode] = useState("");
+  const [tracking, setTracking] = useState(null);
+  const [nextStatus, setNextStatus] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  return (
-    <>
-      <header className="topbar"><div className="brand">Hoàng Đức Vinh <span>| Vận chuyển</span></div><div className="user">Xin chào, Hoàng Đức Vinh</div></header>
-      <main className="container">
-      <div className="heading"><div><p className="eyebrow">TRUNG TÂM QUẢN LÝ</p><h1>Vận chuyển</h1><p className="muted">Theo dõi đơn giao hàng và cập nhật trạng thái vận chuyển</p></div><button className="primary" type="button">+ Tạo mới</button></div>
-      <div className="stats"><article><span>Chờ lấy hàng</span><strong>12</strong></article><article><span>Đang vận chuyển</span><strong className="blue">24</strong></article><article><span>Giao thành công</span><strong className="green">86</strong></article><article><span>Giao thất bại</span><strong className="red">3</strong></article></div>
-      <section className="panel"><h2>Tra cứu vận đơn</h2><div className="filters"><label>Mã vận đơn<input placeholder="Nhập mã vận đơn" /></label><label>Mã đơn hàng<input placeholder="VD: DH001" /></label><label>Đơn vị vận chuyển<select><option>Tất cả đơn vị</option><option>Đơn vị A</option><option>Đơn vị B</option></select></label><label>Trạng thái<select><option>Tất cả trạng thái</option><option>Chờ lấy hàng</option><option>Đang giao</option><option>Đã giao</option></select></label><button className="primary">Tìm kiếm</button></div></section>
-      <section className="panel"><h2>Danh sách vận đơn</h2><div className="table-wrap"><table><thead><tr><th>Mã vận đơn</th><th>Mã đơn hàng</th><th>Người nhận</th><th>Địa chỉ</th><th>Đơn vị vận chuyển</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead><tbody>
-      <tr><td>VC0001</td><td>DH001</td><td>Nguyễn Văn An</td><td>Cầu Giấy, Hà Nội</td><td>Đơn vị A</td><td><span className="status waiting">Chờ lấy hàng</span></td><td><button className="link">Cập nhật</button></td></tr>
-      <tr><td>VC0002</td><td>DH002</td><td>Trần Minh Anh</td><td>Đống Đa, Hà Nội</td><td>Đơn vị B</td><td><span className="status moving">Đang vận chuyển</span></td><td><button className="link">Cập nhật</button></td></tr>
-      <tr><td>VC0003</td><td>DH003</td><td>Lê Thu Hà</td><td>Nam Từ Liêm, Hà Nội</td><td>Đơn vị A</td><td><span className="status success">Giao thành công</span></td><td><button className="link">Chi tiết</button></td></tr>
-      <tr><td>VC0004</td><td>DH004</td><td>Phạm Quang Huy</td><td>Thanh Xuân, Hà Nội</td><td>Đơn vị B</td><td><span className="status failed">Giao thất bại</span></td><td><button className="link">Xử lý</button></td></tr>
-      </tbody></table></div></section>
-      <section className="panel"><h2>Hành trình vận chuyển mẫu - VC0002</h2><div className="timeline"><p>🟢 <b>Đã xác nhận đơn hàng</b><small>08:30 · 22/10/2026</small></p><p>🟢 <b>Đơn hàng đã được lấy</b><small>11:15 · 22/10/2026</small></p><p>🟠 <b>Đang vận chuyển đến kho phân loại</b><small>09:10 · 23/10/2026</small></p><p>⚪ <b>Đang giao đến người nhận</b><small>Đang chờ cập nhật</small></p></div></section>
-      <footer>© 2026 Hoàng Đức Vinh · Hệ thống quản lý bán hàng</footer>
-      </main>
-    </>
-  );
+  const load = useCallback(async (role = me?.role) => {
+    if (!role) { setLoading(false); return; }
+    setLoading(true); setError("");
+    try { setShipments(role === "ADMIN" ? await shippingApi.adminList() : await shippingApi.mine()); }
+    catch (err) {
+      if (err.status === 401) navigate("/login?next=%2Fshipping", { replace: true, state: { message: "Đăng nhập để xem vận đơn." } });
+      else setError(err.message || "Không tải được danh sách vận đơn.");
+    } finally { setLoading(false); }
+  }, [me?.role, navigate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    authApi.me().then((user) => { if (!cancelled) { setMe(user); return load(user.role); } }).catch((err) => {
+      if (cancelled) return;
+      if (err.status !== 401) setError(err.message || "Không xác thực được tài khoản.");
+      setLoading(false); // Tra cứu tracking công khai vẫn dùng được khi chưa đăng nhập.
+    });
+    return () => { cancelled = true; };
+  }, [load]);
+
+  async function searchTracking(e) {
+    e.preventDefault(); setError(""); setTracking(null);
+    if (!trackingCode.trim()) { setError("Nhập mã vận đơn để tra cứu."); return; }
+    try { setTracking(await shippingApi.track(trackingCode.trim())); }
+    catch (err) { setError(err.message || "Không tìm thấy vận đơn."); }
+  }
+
+  async function create(e) {
+    e.preventDefault(); setBusy(true); setError(""); setMessage("");
+    try { await shippingApi.create(form); setForm({ orderId: "", customerId: "", carrier: "", receiverName: "", receiverPhone: "", shippingAddress: "" }); setMessage("Đã tạo vận đơn."); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không tạo được vận đơn."); }
+    finally { setBusy(false); }
+  }
+
+  async function update(shipment) {
+    const status = nextStatus[shipment.id];
+    if (!status) return;
+    const location = window.prompt("Vị trí cập nhật:") || "";
+    const description = window.prompt("Ghi chú hành trình:") || "";
+    setError("");
+    try { await shippingApi.updateStatus(shipment.id, status, location, description); setMessage(`Đã cập nhật ${shipment.trackingCode}.`); setNextStatus((old) => ({ ...old, [shipment.id]: "" })); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không cập nhật được vận đơn."); }
+  }
+
+  const admin = me?.role === "ADMIN";
+  return <SpryloShell>
+    <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Vận chuyển</span></div><h1>Vận chuyển</h1><p>{admin ? "Quản lý vận đơn và cập nhật hành trình." : "Theo dõi vận đơn của bạn."}</p></div></section>
+    <div className="container">
+      {error && <div className="alert alert--error" role="alert">{error}</div>}{message && <div className="alert alert--success" role="status">{message}</div>}
+      <section className="panel"><div className="panel-head"><div><h2>Tra cứu vận đơn</h2><p>Mã vận đơn có trên thông tin xác nhận giao hàng.</p></div></div><form onSubmit={searchTracking} className="field-row"><div className="field"><label htmlFor="tracking-code">Mã vận đơn</label><input id="tracking-code" value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} /></div><div className="form-actions"><button className="btn btn--indigo">Tra cứu</button></div></form>
+        {tracking && <div className="shipping-timeline"><h3>{tracking.trackingCode} · {LABELS[tracking.status] || tracking.status}</h3>{tracking.events.map((event, index) => <div key={`${event.createdAt}-${index}`} className={`timeline-item ${index === tracking.events.length - 1 ? "active" : "completed"}`}><span className="timeline-dot">{index === tracking.events.length - 1 ? "•" : "✓"}</span><div><strong>{LABELS[event.status] || event.status}</strong><small>{date(event.createdAt)}{event.location ? ` · ${event.location}` : ""}</small>{event.description && <p>{event.description}</p>}</div></div>)}</div>}
+      </section>
+      {admin && <section className="panel"><div className="panel-head"><div><h2>Tạo vận đơn</h2><p>Nhập thông tin nhận hàng từ đơn hàng đã xác thực.</p></div></div><form onSubmit={create}>
+        <div className="field-row"><div className="field"><label htmlFor="ship-order">Order UUID</label><input id="ship-order" required value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} /></div><div className="field"><label htmlFor="ship-customer">Customer UUID</label><input id="ship-customer" required value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} /></div></div>
+        <div className="field-row"><div className="field"><label htmlFor="ship-carrier">Đơn vị vận chuyển</label><input id="ship-carrier" required maxLength={100} value={form.carrier} onChange={(e) => setForm({ ...form, carrier: e.target.value })} /></div><div className="field"><label htmlFor="ship-receiver">Người nhận</label><input id="ship-receiver" required maxLength={150} value={form.receiverName} onChange={(e) => setForm({ ...form, receiverName: e.target.value })} /></div></div>
+        <div className="field-row"><div className="field"><label htmlFor="ship-phone">Điện thoại</label><input id="ship-phone" required maxLength={30} value={form.receiverPhone} onChange={(e) => setForm({ ...form, receiverPhone: e.target.value })} /></div><div className="field"><label htmlFor="ship-address">Địa chỉ</label><input id="ship-address" required value={form.shippingAddress} onChange={(e) => setForm({ ...form, shippingAddress: e.target.value })} /></div></div>
+        <button className="btn btn--indigo" disabled={busy}>{busy ? "Đang tạo…" : "Tạo vận đơn"}</button></form></section>}
+      {me && <section className="panel"><div className="panel-head"><div><h2>{admin ? "Danh sách vận đơn" : "Vận đơn của tôi"}</h2><p>{shipments.length} vận đơn</p></div><button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>Tải lại</button></div>
+        {loading ? <p role="status">Đang tải…</p> : shipments.length === 0 ? <p>Chưa có vận đơn.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã vận đơn</th><th>Order</th>{admin && <><th>Người nhận</th><th>Địa chỉ</th></>}<th>Đơn vị</th><th>Trạng thái</th><th>Cập nhật</th>{admin && <th>Thao tác</th>}</tr></thead><tbody>{shipments.map((s) => <tr key={s.id}><td>{s.trackingCode}</td><td>{s.orderId}</td>{admin && <><td>{s.receiverName}<br />{s.receiverPhone}</td><td>{s.shippingAddress}</td></>}<td>{s.carrier}</td><td><span className={`status ${s.status === "DELIVERED" ? "success" : s.status === "DELIVERY_FAILED" || s.status === "RETURNED" ? "failed" : "moving"}`}>{LABELS[s.status] || s.status}</span></td><td>{date(s.updatedAt)}</td>{admin && <td>{NEXT[s.status]?.length ? <div style={{ display: "flex", gap: 8 }}><select aria-label={`Trạng thái tiếp theo ${s.trackingCode}`} value={nextStatus[s.id] || ""} onChange={(e) => setNextStatus({ ...nextStatus, [s.id]: e.target.value })}><option value="">Chọn trạng thái</option>{NEXT[s.status].map((x) => <option key={x} value={x}>{LABELS[x]}</option>)}</select><button className="btn btn--ghost btn--sm" disabled={!nextStatus[s.id]} onClick={() => update(s)}>Lưu</button></div> : "Hoàn tất"}</td>}</tr>)}</tbody></table></div>}
+      </section>}
+    </div>
+  </SpryloShell>;
 }

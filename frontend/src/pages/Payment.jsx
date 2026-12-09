@@ -1,25 +1,103 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import SpryloShell from "../components/SpryloShell.jsx";
+import { authApi, paymentApi } from "../api/authClient.js";
+
+const METHODS = ["COD", "E_WALLET", "BANK_CARD", "BANK_TRANSFER"];
+const STATUS_LABELS = { PENDING: "Đang chờ", SUCCESS: "Thành công", FAILED: "Thất bại", PARTIALLY_REFUNDED: "Hoàn một phần", REFUNDED: "Đã hoàn tiền" };
+const METHOD_LABELS = { COD: "COD", E_WALLET: "Ví điện tử", BANK_CARD: "Thẻ ngân hàng", BANK_TRANSFER: "Chuyển khoản" };
+const money = (value) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value || 0);
+const date = (value) => value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "—";
 
 export default function Payment() {
-  useEffect(() => {
-    document.title = "Thanh toán | Sprylo";
-  }, []);
+  const navigate = useNavigate();
+  const [me, setMe] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [refunds, setRefunds] = useState([]);
+  const [form, setForm] = useState({ orderId: "", customerId: "", amount: "", paymentMethod: METHODS[0] });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
-  return (
-    <>
-      <header className="topbar"><div className="brand">Hoàng Đức Vinh <span>| Thanh toán</span></div><div className="user">Xin chào, Hoàng Đức Vinh</div></header>
-      <main className="container">
-      <div className="heading"><div><p className="eyebrow">TRUNG TÂM QUẢN LÝ</p><h1>Thanh toán</h1><p className="muted">Theo dõi giao dịch, xác nhận thanh toán và hoàn tiền</p></div><button className="primary" type="button">+ Tạo mới</button></div>
-      <div className="stats"><article><span>Tổng giao dịch</span><strong>128</strong></article><article><span>Đã thanh toán</span><strong className="green">96</strong></article><article><span>Đang chờ</span><strong className="orange">18</strong></article><article><span>Đã hoàn tiền</span><strong>14</strong></article></div>
-      <section className="panel"><h2>Tra cứu giao dịch</h2><div className="filters"><label>Mã giao dịch<input placeholder="Nhập mã giao dịch" /></label><label>Mã đơn hàng<input placeholder="VD: DH001" /></label><label>Phương thức<select><option>Tất cả phương thức</option><option>COD</option><option>Ví điện tử</option><option>Thẻ ngân hàng</option></select></label><label>Trạng thái<select><option>Tất cả trạng thái</option><option>Thành công</option><option>Đang chờ</option><option>Đã hoàn tiền</option></select></label><button className="primary">Tìm kiếm</button></div></section>
-      <section className="panel"><h2>Danh sách giao dịch</h2><div className="table-wrap"><table><thead><tr><th>Mã giao dịch</th><th>Mã đơn hàng</th><th>Khách hàng</th><th>Phương thức</th><th>Số tiền</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-      <tr><td>GD1001</td><td>DH001</td><td>Nguyễn Văn An</td><td>Ví điện tử</td><td className="price">542.000₫</td><td><span className="status success">Thành công</span></td><td><button className="link">Chi tiết</button></td></tr>
-      <tr><td>GD1002</td><td>DH002</td><td>Trần Minh Anh</td><td>COD</td><td className="price">159.000₫</td><td><span className="status waiting">Đang chờ</span></td><td><button className="link">Xác nhận</button></td></tr>
-      <tr><td>GD1003</td><td>DH003</td><td>Lê Thu Hà</td><td>Thẻ ngân hàng</td><td className="price">129.000₫</td><td><span className="status refunded">Đã hoàn tiền</span></td><td><button className="link">Chi tiết</button></td></tr>
-      <tr><td>GD1004</td><td>DH004</td><td>Phạm Quang Huy</td><td>Ví điện tử</td><td className="price">320.000₫</td><td><span className="status success">Thành công</span></td><td><button className="link">Chi tiết</button></td></tr>
-      </tbody></table></div></section>
-      <footer>© 2026 Hoàng Đức Vinh · Hệ thống quản lý bán hàng</footer>
-      </main>
-    </>
-  );
+  const load = useCallback(async (role = me?.role) => {
+    setLoading(true); setError("");
+    try {
+      const data = role === "ADMIN"
+        ? await Promise.all([paymentApi.adminList(), paymentApi.adminRefunds()])
+        : [await paymentApi.mine(), []];
+      setPayments(data[0] || []); setRefunds(data[1] || []);
+    } catch (err) {
+      if (err.status === 401) navigate("/login?next=%2Fpayments", { replace: true, state: { message: "Đăng nhập để xem giao dịch." } });
+      else setError(err.message || "Không tải được giao dịch.");
+    } finally { setLoading(false); }
+  }, [me?.role, navigate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    authApi.me().then((user) => { if (!cancelled) { setMe(user); return load(user.role); } }).catch((err) => {
+      if (cancelled) return;
+      if (err.status === 401) navigate("/login?next=%2Fpayments", { replace: true, state: { message: "Đăng nhập để xem giao dịch." } });
+      else setError(err.message || "Không xác thực được tài khoản.");
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [load, navigate]);
+
+  const visible = useMemo(() => payments.filter((p) => {
+    const matches = `${p.transactionCode} ${p.orderId} ${p.customerId}`.toLowerCase().includes(query.toLowerCase());
+    return matches && (statusFilter === "ALL" || p.status === statusFilter);
+  }), [payments, query, statusFilter]);
+
+  async function create(e) {
+    e.preventDefault(); setBusy(true); setError(""); setMessage("");
+    try {
+      await paymentApi.create({ ...form, amount: Number(form.amount) });
+      setForm({ orderId: "", customerId: "", amount: "", paymentMethod: METHODS[0] });
+      setMessage("Đã tạo giao dịch ở trạng thái đang chờ."); await load("ADMIN");
+    } catch (err) { setError(err.message || "Không tạo được giao dịch."); }
+    finally { setBusy(false); }
+  }
+
+  async function setStatus(payment, status) {
+    setError(""); setMessage("");
+    try { await paymentApi.updateStatus(payment.id, status, `Cập nhật từ giao diện quản trị: ${status}`); setMessage(`Đã cập nhật ${payment.transactionCode}.`); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không cập nhật được trạng thái."); }
+  }
+
+  async function requestRefund(payment) {
+    const raw = window.prompt(`Số tiền cần hoàn (tối đa ${money(payment.amount)}):`);
+    if (raw === null || !raw.trim()) return;
+    const reason = window.prompt("Lý do hoàn tiền:") || "";
+    setError("");
+    try { await paymentApi.requestRefund(payment.id, raw, reason); setMessage("Đã tạo yêu cầu hoàn tiền đang chờ."); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không tạo được yêu cầu hoàn tiền."); }
+  }
+
+  async function finalizeRefund(refund, status) {
+    try { await paymentApi.updateRefund(refund.id, status); setMessage(`Đã cập nhật yêu cầu ${refund.refundCode}.`); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không cập nhật được yêu cầu hoàn tiền."); }
+  }
+
+  const admin = me?.role === "ADMIN";
+  const count = (status) => payments.filter((p) => p.status === status).length;
+  return <SpryloShell>
+    <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Thanh toán</span></div><h1>Giao dịch thanh toán</h1><p>{admin ? "Quản lý giao dịch và yêu cầu hoàn tiền." : "Lịch sử giao dịch trong tài khoản của bạn."}</p></div></section>
+    <div className="container">
+      {error && <div className="alert alert--error" role="alert">{error}</div>}{message && <div className="alert alert--success" role="status">{message}</div>}
+      {admin && <div className="stats"><article><span>Tổng giao dịch</span><strong>{payments.length}</strong></article><article><span>Thành công</span><strong className="green">{count("SUCCESS")}</strong></article><article><span>Đang chờ</span><strong className="orange">{count("PENDING")}</strong></article><article><span>Đã hoàn tiền</span><strong>{count("REFUNDED")}</strong></article></div>}
+      {admin && <section className="panel"><div className="panel-head"><div><h2>Tạo payment</h2><p>Chỉ quản trị viên mới được tạo giao dịch từ dữ liệu đơn hàng.</p></div></div>
+        <form onSubmit={create}><div className="field-row"><div className="field"><label htmlFor="pay-order">Order UUID</label><input id="pay-order" required value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} /></div><div className="field"><label htmlFor="pay-customer">Customer UUID</label><input id="pay-customer" required value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} /></div></div>
+        <div className="field-row"><div className="field"><label htmlFor="pay-amount">Số tiền (VND)</label><input id="pay-amount" type="number" min="1" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div><div className="field"><label htmlFor="pay-method">Phương thức</label><select id="pay-method" value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABELS[m]}</option>)}</select></div></div>
+        <button className="btn btn--indigo" disabled={busy}>{busy ? "Đang tạo…" : "Tạo giao dịch"}</button></form>
+      </section>}
+      <section className="panel"><div className="panel-head"><div><h2>{admin ? "Danh sách giao dịch" : "Giao dịch của tôi"}</h2><p>{visible.length} giao dịch</p></div><button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>Tải lại</button></div>
+        <div className="field-row"><div className="field"><label htmlFor="pay-search">Tìm mã giao dịch, order hoặc khách hàng</label><input id="pay-search" value={query} onChange={(e) => setQuery(e.target.value)} /></div><div className="field"><label htmlFor="pay-filter">Trạng thái</label><select id="pay-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="ALL">Tất cả</option>{Object.entries(STATUS_LABELS).map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></div></div>
+        {loading ? <p role="status">Đang tải…</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã giao dịch</th><th>Order</th>{admin && <th>Khách hàng</th>}<th>Phương thức</th><th>Số tiền</th><th>Trạng thái</th><th>Thời gian</th>{admin && <th>Thao tác</th>}</tr></thead><tbody>{visible.map((p) => <tr key={p.id}><td>{p.transactionCode}</td><td>{p.orderId}</td>{admin && <td>{p.customerId}</td>}<td>{METHOD_LABELS[p.paymentMethod] || p.paymentMethod}</td><td className="price">{money(p.amount)}</td><td><span className={`status ${p.status === "SUCCESS" ? "success" : p.status === "FAILED" ? "failed" : p.status === "PENDING" ? "waiting" : "moving"}`}>{STATUS_LABELS[p.status] || p.status}</span></td><td>{date(p.createdAt)}</td>{admin && <td>{p.status === "PENDING" ? <div style={{ display: "flex", gap: 8 }}><button className="btn btn--ghost btn--sm" onClick={() => setStatus(p,"SUCCESS")}>Xác nhận</button><button className="btn btn--ghost btn--sm" onClick={() => setStatus(p,"FAILED")}>Thất bại</button></div> : p.status === "SUCCESS" || p.status === "PARTIALLY_REFUNDED" ? <button className="btn btn--ghost btn--sm" onClick={() => requestRefund(p)}>Hoàn tiền</button> : "—"}</td>}</tr>)}</tbody></table>{visible.length === 0 && <p>Không có giao dịch phù hợp.</p>}</div>}
+      </section>
+      {admin && <section className="panel"><div className="panel-head"><div><h2>Yêu cầu hoàn tiền</h2><p>Các yêu cầu đang chờ cần được xác nhận sau khi xử lý qua cổng thanh toán.</p></div></div>{refunds.length === 0 ? <p>Chưa có yêu cầu hoàn tiền.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã hoàn</th><th>Payment</th><th>Số tiền</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{refunds.map((r) => <tr key={r.id}><td>{r.refundCode}</td><td>{r.paymentId}</td><td>{money(r.amount)}</td><td>{r.reason || "—"}</td><td>{r.status}</td><td>{r.status === "PENDING" && <div style={{ display: "flex", gap: 8 }}><button className="btn btn--ghost btn--sm" onClick={() => finalizeRefund(r,"SUCCESS")}>Đã hoàn</button><button className="btn btn--ghost btn--sm" onClick={() => finalizeRefund(r,"FAILED")}>Thất bại</button></div>}</td></tr>)}</tbody></table></div>}</section>}
+    </div>
+  </SpryloShell>;
 }
