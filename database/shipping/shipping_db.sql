@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS shipments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tracking_code VARCHAR(64) NOT NULL UNIQUE,
     order_id UUID NOT NULL,
+    customer_id UUID NOT NULL,
     carrier VARCHAR(100) NOT NULL,
     receiver_name VARCHAR(150) NOT NULL,
     receiver_phone VARCHAR(30) NOT NULL,
@@ -21,10 +22,14 @@ CREATE TABLE IF NOT EXISTS shipments (
     shipped_at TIMESTAMPTZ,
     delivered_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_shipment_delivered_time CHECK (
+        status <> 'DELIVERED' OR delivered_at IS NOT NULL
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_shipments_order_id ON shipments(order_id);
+CREATE INDEX IF NOT EXISTS idx_shipments_customer_id ON shipments(customer_id);
 CREATE INDEX IF NOT EXISTS idx_shipments_status ON shipments(status);
 CREATE INDEX IF NOT EXISTS idx_shipments_created_at ON shipments(created_at DESC);
 
