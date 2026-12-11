@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS notification_recipients (
     read_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_notification_recipient UNIQUE (notification_id, user_id),
+    CONSTRAINT ck_notification_sent_time CHECK (
+        (delivery_status = 'SENT' AND sent_at IS NOT NULL) OR
+        (delivery_status <> 'SENT' AND sent_at IS NULL)
+    ),
     CONSTRAINT ck_notification_read_time
         CHECK ((is_read = FALSE AND read_at IS NULL) OR (is_read = TRUE AND read_at IS NOT NULL))
 );

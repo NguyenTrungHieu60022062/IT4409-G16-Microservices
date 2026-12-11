@@ -12,6 +12,9 @@
 
 const AUTH_BASE = (import.meta.env.VITE_AUTH_API_URL ?? "http://localhost:8081").replace(/\/$/, "");
 const USER_BASE = (import.meta.env.VITE_USER_API_URL ?? "http://localhost:8082").replace(/\/$/, "");
+const NOTIFICATION_BASE = (import.meta.env.VITE_NOTIFICATION_API_URL ?? "http://localhost:8083").replace(/\/$/, "");
+const PAYMENT_BASE = (import.meta.env.VITE_PAYMENT_API_URL ?? "http://localhost:8084").replace(/\/$/, "");
+const SHIPPING_BASE = (import.meta.env.VITE_SHIPPING_API_URL ?? "http://localhost:8085").replace(/\/$/, "");
 
 let accessToken = null;
 let refreshPromise = null;
@@ -75,7 +78,7 @@ function toApiError(res, payload) {
     return new ApiError(
       res.status,
       "SERVICE_UNAVAILABLE",
-      "Không kết nối được tới dịch vụ Backend (hãy kiểm tra Auth Service :8081 và User Service :8082 đã chạy chưa)."
+      "Không kết nối được tới Backend. Kiểm tra các service :8081–:8085 đã chạy chưa."
     );
   }
 
@@ -95,7 +98,7 @@ async function rawFetch(url, options) {
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081 / :8082)."
+      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081–:8085)."
     );
   }
 }
@@ -311,6 +314,79 @@ export const userApi = {
     return request(USER_BASE, `/api/users/me/addresses/${encodeURIComponent(id)}`, {
       method: "DELETE",
       auth: true,
+    });
+  },
+};
+
+// ===================================================================== Notification, Payment & Shipping APIs
+
+export const notificationApi = {
+  mine(unreadOnly = false) {
+    return request(NOTIFICATION_BASE, `/api/notifications/me?unreadOnly=${unreadOnly}`, { auth: true });
+  },
+  markRead(recipientId) {
+    return request(NOTIFICATION_BASE, `/api/notifications/me/${encodeURIComponent(recipientId)}/read`, { method: "PATCH", auth: true });
+  },
+  adminList() {
+    return request(NOTIFICATION_BASE, "/api/admin/notifications", { auth: true });
+  },
+  summary() {
+    return request(NOTIFICATION_BASE, "/api/admin/notifications/summary", { auth: true });
+  },
+  create({ title, content, type, recipientIds }) {
+    return request(NOTIFICATION_BASE, "/api/admin/notifications", {
+      method: "POST", body: { title, content, type, recipientIds }, auth: true,
+    });
+  },
+};
+
+export const paymentApi = {
+  mine() {
+    return request(PAYMENT_BASE, "/api/payments/me", { auth: true });
+  },
+  adminList() {
+    return request(PAYMENT_BASE, "/api/admin/payments", { auth: true });
+  },
+  adminRefunds(paymentId) {
+    const query = paymentId ? `?paymentId=${encodeURIComponent(paymentId)}` : "";
+    return request(PAYMENT_BASE, `/api/admin/refunds${query}`, { auth: true });
+  },
+  create(data) {
+    return request(PAYMENT_BASE, "/api/admin/payments", { method: "POST", body: data, auth: true });
+  },
+  updateStatus(id, status, description = "") {
+    return request(PAYMENT_BASE, `/api/admin/payments/${encodeURIComponent(id)}/status`, {
+      method: "POST", body: { status, description }, auth: true,
+    });
+  },
+  requestRefund(id, amount, reason = "") {
+    return request(PAYMENT_BASE, `/api/admin/payments/${encodeURIComponent(id)}/refunds`, {
+      method: "POST", body: { amount: Number(amount), reason }, auth: true,
+    });
+  },
+  updateRefund(refundId, status) {
+    return request(PAYMENT_BASE, `/api/admin/refunds/${encodeURIComponent(refundId)}/status`, {
+      method: "PATCH", body: { status }, auth: true,
+    });
+  },
+};
+
+export const shippingApi = {
+  mine() {
+    return request(SHIPPING_BASE, "/api/shipping/me", { auth: true });
+  },
+  adminList() {
+    return request(SHIPPING_BASE, "/api/admin/shipments", { auth: true });
+  },
+  track(trackingCode) {
+    return request(SHIPPING_BASE, `/api/shipping/track/${encodeURIComponent(trackingCode)}`, { auth: false });
+  },
+  create(data) {
+    return request(SHIPPING_BASE, "/api/admin/shipments", { method: "POST", body: data, auth: true });
+  },
+  updateStatus(id, status, location = "", description = "") {
+    return request(SHIPPING_BASE, `/api/admin/shipments/${encodeURIComponent(id)}/status`, {
+      method: "PATCH", body: { status, location, description }, auth: true,
     });
   },
 };

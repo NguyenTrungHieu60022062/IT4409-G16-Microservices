@@ -18,7 +18,11 @@ CREATE TABLE IF NOT EXISTS payments (
     provider_reference VARCHAR(255),
     paid_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_payment_paid_time CHECK (
+        (status IN ('SUCCESS', 'REFUNDED', 'PARTIALLY_REFUNDED') AND paid_at IS NOT NULL) OR
+        (status IN ('PENDING', 'FAILED') AND paid_at IS NULL)
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_payments_order_id ON payments(order_id);
@@ -28,7 +32,7 @@ CREATE INDEX IF NOT EXISTS idx_payments_created_at ON payments(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS payment_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    payment_id UUID NOT NULL REFERENCES payments(id) ON DELETE CASCADE,
+    payment_id UUID NOT NULL REFERENCES payments(id) ON DELETE RESTRICT,
     old_status VARCHAR(30),
     new_status VARCHAR(30) NOT NULL
         CHECK (new_status IN ('PENDING', 'SUCCESS', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED')),

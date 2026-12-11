@@ -1,330 +1,103 @@
-import { useEffect } from "react";
-import "../styles/sprylo.css";
-import "../styles/auth.css";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import SpryloShell from "../components/SpryloShell.jsx";
+import { authApi, paymentApi } from "../api/authClient.js";
+
+const METHODS = ["COD", "E_WALLET", "BANK_CARD", "BANK_TRANSFER"];
+const STATUS_LABELS = { PENDING: "Đang chờ", SUCCESS: "Thành công", FAILED: "Thất bại", PARTIALLY_REFUNDED: "Hoàn một phần", REFUNDED: "Đã hoàn tiền" };
+const METHOD_LABELS = { COD: "COD", E_WALLET: "Ví điện tử", BANK_CARD: "Thẻ ngân hàng", BANK_TRANSFER: "Chuyển khoản" };
+const money = (value) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value || 0);
+const date = (value) => value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "—";
 
 export default function Payment() {
+  const navigate = useNavigate();
+  const [me, setMe] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [refunds, setRefunds] = useState([]);
+  const [form, setForm] = useState({ orderId: "", customerId: "", amount: "", paymentMethod: METHODS[0] });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
+  const load = useCallback(async (role = me?.role) => {
+    setLoading(true); setError("");
+    try {
+      const data = role === "ADMIN"
+        ? await Promise.all([paymentApi.adminList(), paymentApi.adminRefunds()])
+        : [await paymentApi.mine(), []];
+      setPayments(data[0] || []); setRefunds(data[1] || []);
+    } catch (err) {
+      if (err.status === 401) navigate("/login?next=%2Fpayments", { replace: true, state: { message: "Đăng nhập để xem giao dịch." } });
+      else setError(err.message || "Không tải được giao dịch.");
+    } finally { setLoading(false); }
+  }, [me?.role, navigate]);
+
   useEffect(() => {
-    document.title = "Thanh toán | Sprylo";
-  }, []);
+    let cancelled = false;
+    authApi.me().then((user) => { if (!cancelled) { setMe(user); return load(user.role); } }).catch((err) => {
+      if (cancelled) return;
+      if (err.status === 401) navigate("/login?next=%2Fpayments", { replace: true, state: { message: "Đăng nhập để xem giao dịch." } });
+      else setError(err.message || "Không xác thực được tài khoản.");
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [load, navigate]);
 
-  return (
-    <div className="sprylo">
-      <a className="skip-link" href="#main">Bỏ qua tới nội dung</a>
+  const visible = useMemo(() => payments.filter((p) => {
+    const matches = `${p.transactionCode} ${p.orderId} ${p.customerId}`.toLowerCase().includes(query.toLowerCase());
+    return matches && (statusFilter === "ALL" || p.status === statusFilter);
+  }), [payments, query, statusFilter]);
 
-      <div className="utility">
-        <div className="container">
-          <span className="promo">
-            <span className="tag">SALE</span>
-            Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
-          </span>
-          <span className="links">
-            <a href="#">Tra cứu đơn hàng</a>
-            <a href="#">Trợ giúp</a>
-            <a href="#">VI · VND</a>
-          </span>
-        </div>
-      </div>
+  async function create(e) {
+    e.preventDefault(); setBusy(true); setError(""); setMessage("");
+    try {
+      await paymentApi.create({ ...form, amount: Number(form.amount) });
+      setForm({ orderId: "", customerId: "", amount: "", paymentMethod: METHODS[0] });
+      setMessage("Đã tạo giao dịch ở trạng thái đang chờ."); await load("ADMIN");
+    } catch (err) { setError(err.message || "Không tạo được giao dịch."); }
+    finally { setBusy(false); }
+  }
 
-      <header className="site-header">
-        <div className="container">
-          <a href="/" className="brand">
-            <span className="brand-mark">S</span> Sprylo
-          </a>
+  async function setStatus(payment, status) {
+    setError(""); setMessage("");
+    try { await paymentApi.updateStatus(payment.id, status, `Cập nhật từ giao diện quản trị: ${status}`); setMessage(`Đã cập nhật ${payment.transactionCode}.`); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không cập nhật được trạng thái."); }
+  }
 
-          <form className="search" role="search" action="shop.html">
-            <input
-              type="search"
-              name="q"
-              maxLength="100"
-              placeholder="Tìm sản phẩm, thương hiệu, danh mục…"
-              aria-label="Tìm kiếm sản phẩm"
-            />
-            <button type="submit" aria-label="Tìm kiếm">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <circle cx="11" cy="11" r="7"></circle>
-                <path d="M21 21l-4.3-4.3"></path>
-              </svg>
-            </button>
-          </form>
+  async function requestRefund(payment) {
+    const raw = window.prompt(`Số tiền cần hoàn (tối đa ${money(payment.amount)}):`);
+    if (raw === null || !raw.trim()) return;
+    const reason = window.prompt("Lý do hoàn tiền:") || "";
+    setError("");
+    try { await paymentApi.requestRefund(payment.id, raw, reason); setMessage("Đã tạo yêu cầu hoàn tiền đang chờ."); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không tạo được yêu cầu hoàn tiền."); }
+  }
 
-          <div className="icon-row">
-            <a href="/account" className="icon-btn" aria-label="Tài khoản">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="12" cy="8" r="4"></circle>
-                <path d="M4 21c0-4 4-7 8-7s8 3 8 7"></path>
-              </svg>
-            </a>
+  async function finalizeRefund(refund, status) {
+    try { await paymentApi.updateRefund(refund.id, status); setMessage(`Đã cập nhật yêu cầu ${refund.refundCode}.`); await load("ADMIN"); }
+    catch (err) { setError(err.message || "Không cập nhật được yêu cầu hoàn tiền."); }
+  }
 
-            <a href="#" className="icon-btn" aria-label="Yêu thích">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-            </a>
-
-            <a href="/cart" className="icon-btn icon-btn--cart" aria-label="Giỏ hàng">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 2l-2 5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7l-2-5z"></path>
-                <path d="M4 7h16"></path>
-                <path d="M16 11a4 4 0 0 1-8 0"></path>
-              </svg>
-            </a>
-
-            <button className="nav-toggle" aria-label="Mở menu" aria-expanded="false">≡</button>
-          </div>
-        </div>
-      </header>
-
-      <nav className="nav-bar" aria-label="Điều hướng chính">
-        <div className="container">
-          <a href="/products" className="all-cats">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-            Tất cả danh mục
-          </a>
-
-          <div className="main-nav">
-            <a href="/">Trang chủ</a>
-            <a href="/products">Cửa hàng</a>
-            <a href="/products">Sản phẩm</a>
-            <a href="/cart">Giỏ hàng</a>
-            <a href="/">Liên hệ</a>
-          </div>
-
-          <span className="nav-cta">GIẢM ĐẾN <strong>60%</strong> MỌI SẢN PHẨM</span>
-        </div>
-      </nav>
-
-      <div className="drawer" id="drawer" aria-hidden="true">
-        <div className="drawer-head">
-          <a href="/" className="brand">
-            <span className="brand-mark">S</span> Sprylo
-          </a>
-          <button className="drawer-close">Đóng ✕</button>
-        </div>
-        <a href="/">Trang chủ</a>
-        <a href="/products">Cửa hàng</a>
-        <a href="/products">Sản phẩm</a>
-        <a href="/cart">Giỏ hàng</a>
-        <a href="/">Liên hệ</a>
-        <a href="/account">Tài khoản</a>
-        <a href="/notifications">Thông báo</a>
-        <a href="/orders">Đơn hàng</a>
-        <a href="/payments">Thanh toán</a>
-        <a href="/shipping">Vận chuyển</a>
-      </div>
-
-      <main id="main">
-        <section className="page-head">
-          <div className="container">
-            <div className="crumbs">
-              <a href="/">Trang chủ</a>
-              <span className="sep">›</span>
-              <span>Thanh toán</span>
-            </div>
-            <h1>Thanh toán</h1>
-            <p>Theo dõi giao dịch, xác nhận thanh toán và hoàn tiền.</p>
-          </div>
-        </section>
-
-        <div className="container">
-          <div className="heading">
-            <div>
-              <p className="eyebrow">TRUNG TÂM QUẢN LÝ</p>
-              <h2>Quản lý giao dịch</h2>
-              <p className="muted">Theo dõi và quản lý các giao dịch thanh toán.</p>
-            </div>
-            <button className="btn btn--indigo" type="button">+ Tạo mới</button>
-          </div>
-
-          <div className="stats">
-            <article>
-              <span>Tổng giao dịch</span>
-              <strong>128</strong>
-            </article>
-            <article>
-              <span>Đã thanh toán</span>
-              <strong className="green">96</strong>
-            </article>
-            <article>
-              <span>Đang chờ</span>
-              <strong className="orange">18</strong>
-            </article>
-            <article>
-              <span>Đã hoàn tiền</span>
-              <strong>14</strong>
-            </article>
-          </div>
-
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Tra cứu giao dịch</h2>
-                <p>Tìm kiếm giao dịch theo mã đơn hàng và trạng thái.</p>
-              </div>
-            </div>
-
-            <div className="field-row">
-              <div className="field">
-                <label>Mã giao dịch</label>
-                <input placeholder="Nhập mã giao dịch" />
-              </div>
-              <div className="field">
-                <label>Mã đơn hàng</label>
-                <input placeholder="VD: DH001" />
-              </div>
-            </div>
-
-            <div className="field-row">
-              <div className="field">
-                <label>Phương thức</label>
-                <select defaultValue="all">
-                  <option value="all">Tất cả phương thức</option>
-                  <option>COD</option>
-                  <option>Ví điện tử</option>
-                  <option>Thẻ ngân hàng</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>Trạng thái</label>
-                <select defaultValue="all">
-                  <option value="all">Tất cả trạng thái</option>
-                  <option>Thành công</option>
-                  <option>Đang chờ</option>
-                  <option>Đã hoàn tiền</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="form-actions">
-              <button className="btn btn--indigo" type="button">Tìm kiếm</button>
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Danh sách giao dịch</h2>
-                <p>Thông tin các giao dịch thanh toán trong hệ thống.</p>
-              </div>
-            </div>
-
-            <div style={{ overflowX: "auto" }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Mã giao dịch</th>
-                    <th>Mã đơn hàng</th>
-                    <th>Khách hàng</th>
-                    <th>Phương thức</th>
-                    <th>Số tiền</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>GD1001</td>
-                    <td>DH001</td>
-                    <td>Nguyễn Văn An</td>
-                    <td>Ví điện tử</td>
-                    <td className="price">542.000₫</td>
-                    <td><span className="status success">Thành công</span></td>
-                    <td><button className="btn btn--ghost" type="button">Chi tiết</button></td>
-                  </tr>
-                  <tr>
-                    <td>GD1002</td>
-                    <td>DH002</td>
-                    <td>Trần Minh Anh</td>
-                    <td>COD</td>
-                    <td className="price">159.000₫</td>
-                    <td><span className="status waiting">Đang chờ</span></td>
-                    <td><button className="btn btn--ghost" type="button">Xác nhận</button></td>
-                  </tr>
-                  <tr>
-                    <td>GD1003</td>
-                    <td>DH003</td>
-                    <td>Lê Thu Hà</td>
-                    <td>Thẻ ngân hàng</td>
-                    <td className="price">129.000₫</td>
-                    <td><span className="status refunded">Đã hoàn tiền</span></td>
-                    <td><button className="btn btn--ghost" type="button">Chi tiết</button></td>
-                  </tr>
-                  <tr>
-                    <td>GD1004</td>
-                    <td>DH004</td>
-                    <td>Phạm Quang Huy</td>
-                    <td>Ví điện tử</td>
-                    <td className="price">320.000₫</td>
-                    <td><span className="status success">Thành công</span></td>
-                    <td><button className="btn btn--ghost" type="button">Chi tiết</button></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      </main>
-
-      <footer className="site-footer">
-        <div className="container">
-          <div className="footer-grid">
-            <div className="footer-brand">
-              <div className="mark">
-                <span className="brand-mark">S</span> Sprylo
-              </div>
-              <p>Đồ công nghệ chính hãng — giao nhanh, hỗ trợ tận tâm.</p>
-            </div>
-
-            <div className="footer-col">
-              <h4>Danh mục nổi bật</h4>
-              <ul>
-                <li><a href="/products">Laptop & PC</a></li>
-                <li><a href="/products">Nhà thông minh</a></li>
-                <li><a href="/products">Đồng hồ thông minh</a></li>
-                <li><a href="/products">Tai nghe</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Hỗ trợ khách hàng</h4>
-              <ul>
-                <li><a href="/account">Tài khoản của tôi</a></li>
-                <li><a href="/orders">Đơn hàng của tôi</a></li>
-                <li><a href="/shipping">Chính sách vận chuyển</a></li>
-                <li><a href="#">Trung tâm trợ giúp</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Tài nguyên</h4>
-              <ul>
-                <li><a href="#">Blog</a></li>
-                <li><a href="#">Bản tin</a></li>
-                <li><a href="#">Hỗ trợ</a></li>
-                <li><a href="#">Đánh giá</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Về chúng tôi</h4>
-              <ul>
-                <li><a href="#">Giới thiệu</a></li>
-                <li><a href="/">Liên hệ</a></li>
-                <li><a href="#">Điều khoản</a></li>
-                <li><a href="#">Quyền riêng tư</a></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="footer-bottom">
-            <span>© 2026 Sprylo · IT4409 — Nhóm 16</span>
-            <span>Microservices · Spring Boot</span>
-          </div>
-        </div>
-      </footer>
+  const admin = me?.role === "ADMIN";
+  const count = (status) => payments.filter((p) => p.status === status).length;
+  return <SpryloShell>
+    <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Thanh toán</span></div><h1>Giao dịch thanh toán</h1><p>{admin ? "Quản lý giao dịch và yêu cầu hoàn tiền." : "Lịch sử giao dịch trong tài khoản của bạn."}</p></div></section>
+    <div className="container">
+      {error && <div className="alert alert--error" role="alert">{error}</div>}{message && <div className="alert alert--success" role="status">{message}</div>}
+      {admin && <div className="stats"><article><span>Tổng giao dịch</span><strong>{payments.length}</strong></article><article><span>Thành công</span><strong className="green">{count("SUCCESS")}</strong></article><article><span>Đang chờ</span><strong className="orange">{count("PENDING")}</strong></article><article><span>Đã hoàn tiền</span><strong>{count("REFUNDED")}</strong></article></div>}
+      {admin && <section className="panel"><div className="panel-head"><div><h2>Tạo payment</h2><p>Chỉ quản trị viên mới được tạo giao dịch từ dữ liệu đơn hàng.</p></div></div>
+        <form onSubmit={create}><div className="field-row"><div className="field"><label htmlFor="pay-order">Order UUID</label><input id="pay-order" required value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} /></div><div className="field"><label htmlFor="pay-customer">Customer UUID</label><input id="pay-customer" required value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} /></div></div>
+        <div className="field-row"><div className="field"><label htmlFor="pay-amount">Số tiền (VND)</label><input id="pay-amount" type="number" min="1" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div><div className="field"><label htmlFor="pay-method">Phương thức</label><select id="pay-method" value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABELS[m]}</option>)}</select></div></div>
+        <button className="btn btn--indigo" disabled={busy}>{busy ? "Đang tạo…" : "Tạo giao dịch"}</button></form>
+      </section>}
+      <section className="panel"><div className="panel-head"><div><h2>{admin ? "Danh sách giao dịch" : "Giao dịch của tôi"}</h2><p>{visible.length} giao dịch</p></div><button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>Tải lại</button></div>
+        <div className="field-row"><div className="field"><label htmlFor="pay-search">Tìm mã giao dịch, order hoặc khách hàng</label><input id="pay-search" value={query} onChange={(e) => setQuery(e.target.value)} /></div><div className="field"><label htmlFor="pay-filter">Trạng thái</label><select id="pay-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="ALL">Tất cả</option>{Object.entries(STATUS_LABELS).map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></div></div>
+        {loading ? <p role="status">Đang tải…</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã giao dịch</th><th>Order</th>{admin && <th>Khách hàng</th>}<th>Phương thức</th><th>Số tiền</th><th>Trạng thái</th><th>Thời gian</th>{admin && <th>Thao tác</th>}</tr></thead><tbody>{visible.map((p) => <tr key={p.id}><td>{p.transactionCode}</td><td>{p.orderId}</td>{admin && <td>{p.customerId}</td>}<td>{METHOD_LABELS[p.paymentMethod] || p.paymentMethod}</td><td className="price">{money(p.amount)}</td><td><span className={`status ${p.status === "SUCCESS" ? "success" : p.status === "FAILED" ? "failed" : p.status === "PENDING" ? "waiting" : "moving"}`}>{STATUS_LABELS[p.status] || p.status}</span></td><td>{date(p.createdAt)}</td>{admin && <td>{p.status === "PENDING" ? <div style={{ display: "flex", gap: 8 }}><button className="btn btn--ghost btn--sm" onClick={() => setStatus(p,"SUCCESS")}>Xác nhận</button><button className="btn btn--ghost btn--sm" onClick={() => setStatus(p,"FAILED")}>Thất bại</button></div> : p.status === "SUCCESS" || p.status === "PARTIALLY_REFUNDED" ? <button className="btn btn--ghost btn--sm" onClick={() => requestRefund(p)}>Hoàn tiền</button> : "—"}</td>}</tr>)}</tbody></table>{visible.length === 0 && <p>Không có giao dịch phù hợp.</p>}</div>}
+      </section>
+      {admin && <section className="panel"><div className="panel-head"><div><h2>Yêu cầu hoàn tiền</h2><p>Các yêu cầu đang chờ cần được xác nhận sau khi xử lý qua cổng thanh toán.</p></div></div>{refunds.length === 0 ? <p>Chưa có yêu cầu hoàn tiền.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã hoàn</th><th>Payment</th><th>Số tiền</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{refunds.map((r) => <tr key={r.id}><td>{r.refundCode}</td><td>{r.paymentId}</td><td>{money(r.amount)}</td><td>{r.reason || "—"}</td><td>{r.status}</td><td>{r.status === "PENDING" && <div style={{ display: "flex", gap: 8 }}><button className="btn btn--ghost btn--sm" onClick={() => finalizeRefund(r,"SUCCESS")}>Đã hoàn</button><button className="btn btn--ghost btn--sm" onClick={() => finalizeRefund(r,"FAILED")}>Thất bại</button></div>}</td></tr>)}</tbody></table></div>}</section>}
     </div>
-  );
+  </SpryloShell>;
 }
