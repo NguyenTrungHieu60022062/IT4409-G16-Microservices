@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/product;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+
+  h2:
+    console:
+      enabled: false
+
+product:
+  internal-service-token: ${ORDER_SERVICE_TOKEN:local-development-internal-token}

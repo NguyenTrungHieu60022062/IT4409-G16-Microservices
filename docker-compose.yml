@@ -225,7 +225,50 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     restart: unless-stopped
-
+    
+  postgres-product:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: product
+      POSTGRES_USER: product
+      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD:?Chưa đặt PRODUCT_DB_PASSWORD trong file .env}
+    volumes: [product-db:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U product -d product"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  product-service:
+    build: ./backend/product-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres-product:5432/product
+      DB_USER: product
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      AUTH_ISSUER: g16-auth-service
+      AUTH_AUDIENCE: g16-api
+      PRODUCT_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
+    depends_on:
+      postgres-product:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    networks: [backend]
+    ports: ["127.0.0.1:8086:8086"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8086 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
 # secrets:
 #   jwt_private_key:
 #     file: ./secrets/jwt-private.pem   # tạo bằng: openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/jwt-private.pem
@@ -239,3 +282,4 @@ volumes:
   notification-db:
   payment-db:
   shipping-db:
+  product-db:
