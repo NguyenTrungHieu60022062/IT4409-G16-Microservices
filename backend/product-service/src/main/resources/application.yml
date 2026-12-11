@@ -1,0 +1,46 @@
+
+spring:
+  application:
+    name: product-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/product}
+    username: ${DB_USER:product}
+    password: ${DB_PASSWORD:}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+server:
+  port: ${PORT:8086}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+product:
+  jwks-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  issuer: ${AUTH_ISSUER:g16-auth-service}
+  audience: ${AUTH_AUDIENCE:g16-api}
+  allowed-origins: ${PRODUCT_ALLOWED_ORIGINS:http://localhost:5173}
+  internal-service-token: ${ORDER_SERVICE_TOKEN:}
+  reservation-ttl-minutes: ${RESERVATION_TTL_MINUTES:15}
