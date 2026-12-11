@@ -1,0 +1,22 @@
+spring:
+  application.name: payment-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/payment}
+    username: ${DB_USER:payment}
+    password: ${DB_PASSWORD:}
+  flyway.locations: classpath:db/migration
+  jackson.deserialization.fail-on-unknown-properties: true
+server:
+  port: ${PORT:8084}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.show-details: never
+payment:
+  jwks-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  issuer: ${AUTH_ISSUER:g16-auth-service}
+  audience: ${AUTH_AUDIENCE:g16-api}
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
