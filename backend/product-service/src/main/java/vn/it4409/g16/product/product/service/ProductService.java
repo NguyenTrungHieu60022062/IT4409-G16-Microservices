@@ -1,16 +1,20 @@
+
 package vn.it4409.g16.product.product.service;
-import vn.it4409.g16.product.inventory.entity.Inventory;
-import vn.it4409.g16.product.inventory.repository.InventoryRepository;
+
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.persistence.criteria.Predicate;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.it4409.g16.product.category.entity.Category;
 import vn.it4409.g16.product.category.entity.CategoryStatus;
 import vn.it4409.g16.product.category.repository.CategoryRepository;
+import vn.it4409.g16.product.inventory.entity.Inventory;
+import vn.it4409.g16.product.inventory.repository.InventoryRepository;
 import vn.it4409.g16.product.product.dto.ProductDtos.CreateProductRequest;
 import vn.it4409.g16.product.product.dto.ProductDtos.ProductResponse;
 import vn.it4409.g16.product.product.dto.ProductDtos.UpdateProductRequest;
@@ -40,9 +46,9 @@ public class ProductService {
     private final InventoryRepository inventoryRepository;
 
     public ProductService(
-        ProductRepository productRepository,
-        CategoryRepository categoryRepository,
-        InventoryRepository inventoryRepository
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            InventoryRepository inventoryRepository
     ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -72,14 +78,70 @@ public class ProductService {
                 Sort.by(sortDirection, normalizedSortBy)
         );
 
-        Page<ProductResponse> result = productRepository.search(
-                normalizedKeyword,
-                categoryId,
-                minPrice,
-                maxPrice,
-                ProductStatus.ACTIVE,
-                pageable
-        ).map(ProductResponse::from);
+        Specification<Product> specification = (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(
+                    criteriaBuilder.equal(
+                            root.get("status"),
+                            ProductStatus.ACTIVE
+                    )
+            );
+
+            if (categoryId != null) {
+                predicates.add(
+                        criteriaBuilder.equal(
+                                root.get("category").get("id"),
+                                categoryId
+                        )
+                );
+            }
+
+            if (minPrice != null) {
+                predicates.add(
+                        criteriaBuilder.greaterThanOrEqualTo(
+                                root.get("price"),
+                                minPrice
+                        )
+                );
+            }
+
+            if (maxPrice != null) {
+                predicates.add(
+                        criteriaBuilder.lessThanOrEqualTo(
+                                root.get("price"),
+                                maxPrice
+                        )
+                );
+            }
+
+            if (!normalizedKeyword.isBlank()) {
+                String pattern = "%"
+                        + normalizedKeyword.toLowerCase(Locale.ROOT)
+                        + "%";
+
+                predicates.add(
+                        criteriaBuilder.or(
+                                criteriaBuilder.like(
+                                        criteriaBuilder.lower(root.get("name")),
+                                        pattern
+                                ),
+                                criteriaBuilder.like(
+                                        criteriaBuilder.lower(root.get("sku")),
+                                        pattern
+                                )
+                        )
+                );
+            }
+
+            return criteriaBuilder.and(
+                    predicates.toArray(new Predicate[0])
+            );
+        };
+
+        Page<ProductResponse> result = productRepository
+                .findAll(specification, pageable)
+                .map(ProductResponse::from);
 
         return new PageResponse<>(
                 result.getContent(),
@@ -116,12 +178,12 @@ public class ProductService {
         }
 
         Product product = new Product(
-            category,
-            normalizeName(request.name()),
-            normalizeDescription(request.description()),
-            sku,
-            request.price(),
-            request.originalPrice()
+                category,
+                normalizeName(request.name()),
+                normalizeDescription(request.description()),
+                sku,
+                request.price(),
+                request.originalPrice()
         );
 
         Product savedProduct = productRepository.save(product);
@@ -132,7 +194,10 @@ public class ProductService {
     }
 
     @Transactional
-    public ProductResponse updateProduct(UUID id, UpdateProductRequest request) {
+    public ProductResponse updateProduct(
+            UUID id,
+            UpdateProductRequest request
+    ) {
         validatePriceRange(request.price(), request.originalPrice());
 
         Product product = productRepository.findByIdForUpdate(id)
@@ -231,8 +296,9 @@ public class ProductService {
 
     private String normalizeKeyword(String keyword) {
         if (keyword == null || keyword.isBlank()) {
-            return null;
+            return "";
         }
+
         return keyword.trim();
     }
 
@@ -248,6 +314,7 @@ public class ProductService {
         if (description == null || description.isBlank()) {
             return null;
         }
+
         return description.trim();
     }
 
