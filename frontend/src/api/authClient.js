@@ -15,6 +15,8 @@ const USER_BASE = (import.meta.env.VITE_USER_API_URL ?? "http://localhost:8082")
 const NOTIFICATION_BASE = (import.meta.env.VITE_NOTIFICATION_API_URL ?? "http://localhost:8083").replace(/\/$/, "");
 const PAYMENT_BASE = (import.meta.env.VITE_PAYMENT_API_URL ?? "http://localhost:8084").replace(/\/$/, "");
 const SHIPPING_BASE = (import.meta.env.VITE_SHIPPING_API_URL ?? "http://localhost:8085").replace(/\/$/, "");
+const PRODUCT_BASE = (import.meta.env.VITE_PRODUCT_API_URL ?? "http://localhost:8086").replace(/\/$/, "");
+const CART_BASE = (import.meta.env.VITE_CART_API_URL ?? "http://localhost:8087").replace(/\/$/, "");
 const ORDER_BASE = (import.meta.env.VITE_ORDER_API_URL ?? "http://localhost:8088").replace(/\/$/, "");
 
 let accessToken = null;
@@ -131,7 +133,7 @@ function toApiError(res, payload) {
     return new ApiError(
       res.status,
       "SERVICE_UNAVAILABLE",
-      "Không kết nối được tới Backend. Kiểm tra các service :8081–:8085 đã chạy chưa."
+      "Không kết nối được tới Backend. Kiểm tra các service :8081–:8088 đã chạy chưa."
     );
   }
 
@@ -151,7 +153,7 @@ async function rawFetch(url, options) {
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081–:8085)."
+      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081–:8088)."
     );
   }
 }
@@ -446,6 +448,65 @@ export const shippingApi = {
     return request(SHIPPING_BASE, `/api/admin/shipments/${encodeURIComponent(id)}/status`, {
       method: "PATCH", body: { status, location, description }, auth: true,
     });
+  },
+};
+
+export const productApi = {
+  list({ keyword, categoryId, minPrice, maxPrice, page = 0, size = 12, sortBy, direction } = {}) {
+    const q = new URLSearchParams();
+    if (keyword) q.set("keyword", keyword);
+    if (categoryId) q.set("categoryId", categoryId);
+    if (minPrice !== undefined && minPrice !== "") q.set("minPrice", minPrice);
+    if (maxPrice !== undefined && maxPrice !== "") q.set("maxPrice", maxPrice);
+    if (sortBy) q.set("sortBy", sortBy);
+    if (direction) q.set("direction", direction);
+    q.set("page", page);
+    q.set("size", size);
+    return request(PRODUCT_BASE, `/api/products?${q}`, { auth: false });
+  },
+  batch(ids) {
+    if (!ids || ids.length === 0) return Promise.resolve([]);
+    const q = ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&");
+    return request(PRODUCT_BASE, `/api/products/batch?${q}`, { auth: false });
+  },
+  categories() {
+    return request(PRODUCT_BASE, "/api/categories?page=0&size=50", { auth: false });
+  },
+  create(data) {
+    return request(PRODUCT_BASE, "/api/products", { method: "POST", body: data, auth: true });
+  },
+  archive(id) {
+    return request(PRODUCT_BASE, `/api/products/${encodeURIComponent(id)}`, { method: "DELETE", auth: true });
+  },
+  createCategory(data) {
+    return request(PRODUCT_BASE, "/api/categories", { method: "POST", body: data, auth: true });
+  },
+  inventory(id) {
+    return request(PRODUCT_BASE, `/api/products/${encodeURIComponent(id)}/inventory`, { auth: true });
+  },
+  adjustInventory(id, quantityChange, description = "") {
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `adj-${Date.now()}-${Math.random()}`;
+    return request(PRODUCT_BASE, `/api/products/${encodeURIComponent(id)}/inventory/adjustments`, {
+      method: "POST", body: { quantityChange: Number(quantityChange), idempotencyKey, description }, auth: true,
+    });
+  },
+};
+
+export const cartApi = {
+  get() {
+    return request(CART_BASE, "/api/cart", { auth: true });
+  },
+  add(productId, quantity = 1) {
+    return request(CART_BASE, "/api/cart/items", { method: "POST", body: { productId, quantity }, auth: true });
+  },
+  update(itemId, quantity) {
+    return request(CART_BASE, `/api/cart/items/${encodeURIComponent(itemId)}`, { method: "PATCH", body: { quantity }, auth: true });
+  },
+  remove(itemId) {
+    return request(CART_BASE, `/api/cart/items/${encodeURIComponent(itemId)}`, { method: "DELETE", auth: true });
+  },
+  clear() {
+    return request(CART_BASE, "/api/cart/items", { method: "DELETE", auth: true });
   },
 };
 

@@ -8,6 +8,7 @@ secrets/
 
 # --- Frontend / Node.js ---
 node_modules/
+.env.local
 **/node_modules/
 dist/
 build/

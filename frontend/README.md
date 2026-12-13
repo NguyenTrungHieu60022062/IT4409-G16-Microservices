@@ -1,5 +1,4 @@
 
-đây là phần thay đổi
 # Sprylo Frontend – React + Vite
 
 Frontend prototype được chuyển từ các file HTML ban đầu sang React Single Page Application (SPA).
@@ -57,13 +56,13 @@ frontend/
 | URL | Component | File HTML nguồn |
 |---|---|---|
 | `/account` | Account | `account.html` |
-| `/cart` | CartService | `cartservice.html` |
+| `/cart` | CartService (gọi cart-service :8087) | `cartservice.html` |
 | `/login` | Login | `login.html` |
 | `/register` | Register | `register.html` |
 | `/notifications` | Notification | `notification.html` |
 | `/orders` | Order | `order.html` |
 | `/payments` | Payment | `payment.html` |
-| `/products` | ProductInventory | `product&inventory.html` |
+| `/products` | ProductInventory (gọi product-service :8086) | `product&inventory.html` |
 | `/shipping` | Shipping | `shipping.html` |
 
 Điều hướng giữa các route được React Router xử lý ở phía client, không tải lại toàn bộ document.
