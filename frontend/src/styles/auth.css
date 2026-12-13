@@ -401,6 +401,82 @@
   list-style: disc;
 }
 
+/* Thanh trạng thái đăng nhập trên Header */
+.sprylo .utility-logout {
+  color: rgba(255, 255, 255, 0.85);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+.sprylo .utility-logout:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+.sprylo .header-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sprylo .header-auth-btn {
+  padding: 8px 14px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.sprylo .header-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg);
+  transition: border-color 180ms var(--ease);
+}
+.sprylo .header-user-pill:hover {
+  border-color: var(--indigo);
+}
+.sprylo .header-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--indigo);
+  color: var(--paper);
+  display: grid;
+  place-items: center;
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: 13px;
+}
+.sprylo .header-user-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.sprylo .header-user-email {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sprylo .header-user-role {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  color: var(--indigo);
+  font-weight: 600;
+}
+.sprylo .drawer-logout {
+  text-align: left;
+  font-family: var(--ff-display);
+  font-weight: 700;
+  font-size: var(--text-lg);
+  color: var(--rose);
+  padding: 14px 0;
+  cursor: pointer;
+}
+
 .sprylo .loading {
   text-align: center;
   padding: var(--s9) 0;
