@@ -1,6 +1,7 @@
 package vn.it4409.g16.product.product.web;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import vn.it4409.g16.product.product.dto.ProductDtos.CreateProductRequest;
+import vn.it4409.g16.product.product.dto.ProductDtos.ProductBatchItem;
 import vn.it4409.g16.product.product.dto.ProductDtos.ProductResponse;
 import vn.it4409.g16.product.product.dto.ProductDtos.UpdateProductRequest;
 import vn.it4409.g16.product.product.service.ProductService;
@@ -54,6 +56,14 @@ public class ProductController {
                 sortBy,
                 direction
         );
+    }
+
+    /** Công khai: tra cứu nhiều sản phẩm theo ?ids=a&ids=b (tối đa 50). Phải khai báo trước "/{id}" về mặt đọc code. */
+    @GetMapping("/batch")
+    public List<ProductBatchItem> getProductsBatch(
+            @RequestParam(name = "ids", required = false) List<UUID> ids
+    ) {
+        return productService.getProductsByIds(ids);
     }
 
     @GetMapping("/{id}")
