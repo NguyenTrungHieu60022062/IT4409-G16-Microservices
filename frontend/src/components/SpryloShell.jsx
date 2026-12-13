@@ -1,17 +1,48 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  authApi,
+  ensureAuthUser,
+  getAccessToken,
+  getCachedUser,
+  isSessionChecked,
+  subscribeAuth,
+} from "../api/authClient.js";
 import "../styles/sprylo.css";
 import "../styles/auth.css";
 
 export default function SpryloShell({ children, currentAccountPage = false }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentUser, setCurrentUser] = useState(() => getCachedUser());
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const unsubscribe = subscribeAuth((u) => setCurrentUser(u));
+    if (!getCachedUser() && (!isSessionChecked() || getAccessToken())) {
+      ensureAuthUser().catch(() => {});
+    }
+    return unsubscribe;
+  }, []);
 
   function handleSearch(e) {
     e.preventDefault();
     const q = searchQuery.trim();
     navigate(q ? `/products?q=${encodeURIComponent(q)}` : "/products");
+  }
+
+  async function handleQuickLogout() {
+    setDrawerOpen(false);
+    const email = currentUser?.email || "";
+    await authApi.logout();
+    navigate("/login", {
+      replace: true,
+      state: {
+        email,
+        message: "Bạn đã đăng xuất khỏi hệ thống.",
+        alertType: "info",
+      },
+    });
   }
 
   return (
@@ -25,9 +56,22 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
             Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
           </span>
           <span className="links">
-            <Link to="/orders">Tra cứu đơn hàng</Link>
-            <Link to="/notifications">Thông báo</Link>
-            <span>VI · VND</span>
+            <Link to="/shipping">Tra cứu vận đơn</Link>
+            {currentUser ? (
+              <>
+                <Link to="/account">
+                  {currentUser.email} ({currentUser.role})
+                </Link>
+                <button type="button" className="utility-logout" onClick={handleQuickLogout}>
+                  Đăng xuất
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login">Đăng nhập</Link>
+                <Link to="/register">Đăng ký</Link>
+              </>
+            )}
           </span>
         </div>
       </div>
@@ -57,29 +101,47 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
           </form>
 
           <div className="icon-row">
-            <Link
-              to="/account"
-              className="icon-btn"
-              aria-label="Tài khoản"
-              aria-current={currentAccountPage ? "page" : undefined}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="12" cy="8" r="4"></circle>
-                <path d="M4 21c0-4 4-7 8-7s8 3 8 7"></path>
-              </svg>
-            </Link>
-            <Link to="/notifications" className="icon-btn" aria-label="Thông báo">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-            </Link>
-            <Link to="/cart" className="icon-btn icon-btn--cart" aria-label="Giỏ hàng">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 2l-2 5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7l-2-5z"></path>
-                <path d="M4 7h16"></path>
-                <path d="M16 11a4 4 0 0 1-8 0"></path>
-              </svg>
-            </Link>
+            {currentUser ? (
+              <>
+                <Link
+                  to="/account"
+                  className="header-user-pill"
+                  aria-current={currentAccountPage ? "page" : undefined}
+                  title="Quản lý tài khoản"
+                >
+                  <span className="header-user-avatar">
+                    {currentUser.email[0].toUpperCase()}
+                  </span>
+                  <span className="header-user-info">
+                    <span className="header-user-email">{currentUser.email.split("@")[0]}</span>
+                    <span className="header-user-role">{currentUser.role}</span>
+                  </span>
+                </Link>
+                <Link to="/notifications" className="icon-btn" aria-label="Thông báo" title="Thông báo">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                  </svg>
+                </Link>
+                <Link to="/cart" className="icon-btn icon-btn--cart" aria-label="Giỏ hàng" title="Giỏ hàng">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 2l-2 5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7l-2-5z"></path>
+                    <path d="M4 7h16"></path>
+                    <path d="M16 11a4 4 0 0 1-8 0"></path>
+                  </svg>
+                </Link>
+              </>
+            ) : (
+              <div className="header-auth-actions">
+                <Link to="/login" className="btn btn--ghost header-auth-btn">
+                  Đăng nhập
+                </Link>
+                <Link to="/register" className="btn btn--indigo header-auth-btn">
+                  Đăng ký
+                </Link>
+              </div>
+            )}
+
             <button
               type="button"
               className="nav-toggle"
@@ -105,10 +167,15 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
           </Link>
           <div className="main-nav">
             <Link to="/products">Cửa hàng</Link>
-            <Link to="/cart">Giỏ hàng</Link>
-            <Link to="/orders">Đơn hàng</Link>
-            <Link to="/payments">Thanh toán</Link>
-            <Link to="/shipping">Vận chuyển</Link>
+            <Link to="/shipping">Tra cứu vận đơn</Link>
+            {currentUser && (
+              <>
+                <Link to="/cart">Giỏ hàng</Link>
+                <Link to="/orders">Đơn hàng</Link>
+                <Link to="/payments">Thanh toán</Link>
+                <Link to="/notifications">Thông báo</Link>
+              </>
+            )}
           </div>
           <span className="nav-cta">
             GIẢM ĐẾN <strong>60%</strong> MỌI SẢN PHẨM
@@ -129,13 +196,25 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
             Đóng ✕
           </button>
         </div>
-        <Link to="/products" onClick={() => setDrawerOpen(false)}>Sản phẩm</Link>
-        <Link to="/cart" onClick={() => setDrawerOpen(false)}>Giỏ hàng</Link>
-        <Link to="/orders" onClick={() => setDrawerOpen(false)}>Đơn hàng</Link>
-        <Link to="/payments" onClick={() => setDrawerOpen(false)}>Thanh toán</Link>
-        <Link to="/shipping" onClick={() => setDrawerOpen(false)}>Vận chuyển</Link>
-        <Link to="/notifications" onClick={() => setDrawerOpen(false)}>Thông báo</Link>
-        <Link to="/account" onClick={() => setDrawerOpen(false)}>Tài khoản</Link>
+        <Link to="/products" onClick={() => setDrawerOpen(false)}>Cửa hàng sản phẩm</Link>
+        <Link to="/shipping" onClick={() => setDrawerOpen(false)}>Tra cứu vận đơn</Link>
+        {currentUser ? (
+          <>
+            <Link to="/cart" onClick={() => setDrawerOpen(false)}>Giỏ hàng</Link>
+            <Link to="/orders" onClick={() => setDrawerOpen(false)}>Đơn hàng</Link>
+            <Link to="/payments" onClick={() => setDrawerOpen(false)}>Thanh toán</Link>
+            <Link to="/notifications" onClick={() => setDrawerOpen(false)}>Thông báo</Link>
+            <Link to="/account" onClick={() => setDrawerOpen(false)}>Tài khoản ({currentUser.role})</Link>
+            <button type="button" className="drawer-logout" onClick={handleQuickLogout}>
+              Đăng xuất ({currentUser.email})
+            </button>
+          </>
+        ) : (
+          <>
+            <Link to="/login" onClick={() => setDrawerOpen(false)}>Đăng nhập</Link>
+            <Link to="/register" onClick={() => setDrawerOpen(false)}>Đăng ký tài khoản</Link>
+          </>
+        )}
       </div>
 
       <main id="main">{children}</main>

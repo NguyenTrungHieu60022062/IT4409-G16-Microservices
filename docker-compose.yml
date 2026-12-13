@@ -1,5 +1,5 @@
 # Chạy:  cp .env.example .env   (sửa mật khẩu)   rồi   docker compose up -d --build
-# Các service khác của nhóm thêm vào cùng file này, dùng chung network "backend".
+# Toàn bộ hệ thống: 8 Spring Boot service + 8 PostgreSQL (database-per-service) + frontend (http://localhost:5173).
 name: g16
 
 services:
@@ -271,6 +271,53 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     restart: unless-stopped
+  postgres-cart:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cart_db
+      POSTGRES_USER: cart
+      POSTGRES_PASSWORD: ${CART_DB_PASSWORD:?Chưa đặt CART_DB_PASSWORD trong file .env}
+    volumes: [cart-db:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cart -d cart_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  cart-service:
+    build: ./backend/cart-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres-cart:5432/cart_db
+      DB_USER: cart
+      DB_PASSWORD: ${CART_DB_PASSWORD}
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      AUTH_ISSUER: g16-auth-service
+      AUTH_AUDIENCE: g16-api
+      PRODUCT_SERVICE_URL: http://product-service:8086
+      CART_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+    depends_on:
+      postgres-cart:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    networks: [backend]
+    ports: ["127.0.0.1:8087:8087"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8087 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
   postgres-order:
     image: postgres:17-alpine
     environment:
@@ -297,8 +344,6 @@ services:
       AUTH_AUDIENCE: g16-api
       ORDER_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
       PRODUCT_SERVICE_URL: http://product-service:8086
-      # Cart Service chưa có trong compose này: chạy riêng và trỏ CART_SERVICE_URL tới nó nếu muốn
-      # đặt hàng từ giỏ (mặc định bên dưới chỉ đúng khi cart-service được thêm vào compose).
       CART_SERVICE_URL: ${CART_SERVICE_URL:-http://cart-service:8087}
       # Cùng giá trị với token product-service dùng để chấp nhận lời gọi /internal/**
       ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
@@ -311,6 +356,8 @@ services:
         condition: service_healthy
       product-service:
         condition: service_healthy
+      cart-service:
+        condition: service_healthy
     networks: [backend]
     ports: ["127.0.0.1:8088:8088"]
     healthcheck:
@@ -319,6 +366,19 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - auth-service
+    networks: [backend]
+    ports: ["127.0.0.1:5173:8080"]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -340,3 +400,4 @@ volumes:
   shipping-db:
   product-db:
   order-db:
+  cart-db:
