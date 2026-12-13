@@ -5,8 +5,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.criteria.Predicate;
 
@@ -25,6 +29,7 @@ import vn.it4409.g16.product.category.repository.CategoryRepository;
 import vn.it4409.g16.product.inventory.entity.Inventory;
 import vn.it4409.g16.product.inventory.repository.InventoryRepository;
 import vn.it4409.g16.product.product.dto.ProductDtos.CreateProductRequest;
+import vn.it4409.g16.product.product.dto.ProductDtos.ProductBatchItem;
 import vn.it4409.g16.product.product.dto.ProductDtos.ProductResponse;
 import vn.it4409.g16.product.product.dto.ProductDtos.UpdateProductRequest;
 import vn.it4409.g16.product.product.entity.Product;
@@ -36,6 +41,8 @@ import vn.it4409.g16.product.web.ProductDtos.PageResponse;
 @Service
 @Transactional(readOnly = true)
 public class ProductService {
+
+    private static final int MAX_BATCH_SIZE = 50;
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "name", "price", "createdAt", "updatedAt"
@@ -163,6 +170,68 @@ public class ProductService {
                 ));
 
         return ProductResponse.from(product);
+    }
+
+    /**
+     * Tra cứu nhiều sản phẩm một lần cho giỏ hàng/đơn hàng. Chỉ trả sản phẩm ACTIVE: id không tồn tại
+     * hoặc đã ngừng bán sẽ bị bỏ qua (bên gọi tự hiểu là "không còn khả dụng"). Giữ thứ tự của danh sách đầu vào.
+     */
+    public List<ProductBatchItem> getProductsByIds(List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw ApiException.badRequest(
+                    "INVALID_IDS",
+                    "At least one product id is required",
+                    List.of()
+            );
+        }
+
+        List<UUID> distinctIds = ids.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (distinctIds.isEmpty() || distinctIds.size() > MAX_BATCH_SIZE) {
+            throw ApiException.badRequest(
+                    "INVALID_IDS",
+                    "Between 1 and " + MAX_BATCH_SIZE + " product ids are allowed",
+                    List.of()
+            );
+        }
+
+        Map<UUID, Product> products = productRepository
+                .findByIdInAndStatus(distinctIds, ProductStatus.ACTIVE)
+                .stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+
+        if (products.isEmpty()) {
+            return List.of();
+        }
+
+        Map<UUID, Integer> available = inventoryRepository
+                .findByProductIdIn(products.keySet())
+                .stream()
+                .collect(Collectors.toMap(
+                        inventory -> inventory.getProduct().getId(),
+                        inventory -> Math.max(0, inventory.getAvailableQuantity())
+                ));
+
+        return distinctIds.stream()
+                .filter(products::containsKey)
+                .map(id -> {
+                    Product product = products.get(id);
+                    int quantity = available.getOrDefault(id, 0);
+
+                    return new ProductBatchItem(
+                            product.getId(),
+                            product.getName(),
+                            product.getSku(),
+                            product.getPrice(),
+                            product.getOriginalPrice(),
+                            quantity,
+                            quantity > 0
+                    );
+                })
+                .toList();
     }
 
     @Transactional

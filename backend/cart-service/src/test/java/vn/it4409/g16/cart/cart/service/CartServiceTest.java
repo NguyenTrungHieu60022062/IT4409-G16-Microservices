@@ -2,11 +2,17 @@
 package vn.it4409.g16.cart.cart.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -203,5 +209,69 @@ class CartServiceTest {
 
         assertEquals(0, cart.getItems().size());
         assertEquals(CartStatus.ACTIVE, cart.getStatus());
+    }
+
+    @Test
+    void getCart_shouldAttachProductInfoAndTotals() {
+        mockActiveCart();
+
+        UUID goneProductId = UUID.randomUUID();
+        cart.addItem(new CartItem(productId, 2));
+        cart.addItem(new CartItem(goneProductId, 1));
+
+        when(productClient.getProducts(anyCollection()))
+                .thenReturn(Map.of(productId, new ProductClient.ProductSummary(
+                        productId, "Ban phim", "KB-001",
+                        new BigDecimal("500000"), null, 5
+                )));
+
+        var result = cartService.getCart(userId);
+
+        var line = result.items().get(0);
+        assertEquals("Ban phim", line.name());
+        assertEquals(0, new BigDecimal("1000000").compareTo(line.lineTotal()));
+        assertTrue(line.available());
+        assertTrue(line.inStock());
+        assertFalse(line.exceedsStock());
+
+        var gone = result.items().get(1);
+        assertFalse(gone.available());
+        assertNull(gone.name());
+        assertNull(gone.lineTotal());
+
+        assertEquals(3, result.totalQuantity());
+        assertEquals(0, new BigDecimal("1000000").compareTo(result.subtotal()));
+        assertTrue(result.hasIssues());
+    }
+
+    @Test
+    void getCart_shouldFlagQuantityAboveStock() {
+        mockActiveCart();
+
+        cart.addItem(new CartItem(productId, 3));
+
+        when(productClient.getProducts(anyCollection()))
+                .thenReturn(Map.of(productId, new ProductClient.ProductSummary(
+                        productId, "Ban phim", "KB-001",
+                        new BigDecimal("500000"), null, 2
+                )));
+
+        var result = cartService.getCart(userId);
+
+        assertTrue(result.items().get(0).exceedsStock());
+        assertTrue(result.hasIssues());
+    }
+
+    @Test
+    void getCart_shouldNotCallProductServiceForEmptyCart() {
+        mockActiveCart();
+
+        var result = cartService.getCart(userId);
+
+        assertEquals(List.of(), result.items());
+        assertEquals(0, result.totalQuantity());
+        assertEquals(0, BigDecimal.ZERO.compareTo(result.subtotal()));
+        assertFalse(result.hasIssues());
+        verify(productClient, never()).getProducts(anyCollection());
     }
 }
