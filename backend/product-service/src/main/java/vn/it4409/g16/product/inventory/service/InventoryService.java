@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.it4409.g16.product.inventory.dto.InventoryDtos.AvailabilityResponse;
 import vn.it4409.g16.product.inventory.dto.InventoryDtos.InventoryAdjustmentRequest;
 import vn.it4409.g16.product.inventory.dto.InventoryDtos.InventoryEventResponse;
 import vn.it4409.g16.product.inventory.dto.InventoryDtos.InventoryResponse;
@@ -57,6 +58,17 @@ public class InventoryService {
                 ));
 
         return InventoryResponse.from(inventory);
+    }
+
+    public AvailabilityResponse getAvailability(UUID productId) {
+        InventoryResponse inventory = getInventory(productId);
+        int available = Math.max(0, inventory.availableQuantity());
+
+        return new AvailabilityResponse(
+                inventory.productId(),
+                available,
+                available > 0
+        );
     }
 
     @Transactional

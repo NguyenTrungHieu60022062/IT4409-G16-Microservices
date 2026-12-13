@@ -86,6 +86,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers("/error").permitAll()
 
+                // Tồn kho chi tiết và lịch sử biến động (có mã đơn, idempotency key) chỉ dành cho quản trị.
+                // Khách xem số hàng còn qua GET /api/products/{id}/availability.
+                .requestMatchers(HttpMethod.GET, "/api/products/*/inventory", "/api/products/*/inventory/**")
+                    .hasAuthority("product:write")
+
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
 
