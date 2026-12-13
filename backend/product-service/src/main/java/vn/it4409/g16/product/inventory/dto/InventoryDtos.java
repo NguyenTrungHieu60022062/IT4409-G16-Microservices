@@ -52,6 +52,13 @@ public final class InventoryDtos {
         }
     }
 
+    /** Thông tin công khai cho khách: chỉ số lượng còn bán được, không lộ số đang giữ. */
+    public record AvailabilityResponse(
+            UUID productId,
+            int availableQuantity,
+            boolean inStock
+    ) {}
+
     public record InventoryEventResponse(
             UUID id,
             UUID productId,

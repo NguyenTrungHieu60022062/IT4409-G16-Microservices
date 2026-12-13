@@ -3,6 +3,8 @@ package vn.it4409.g16.product.web;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public final class ProductDtos {
 
     private ProductDtos() {
@@ -24,5 +26,9 @@ public final class ProductDtos {
             int size,
             long total
     ) {
+        @JsonProperty("totalPages")
+        public int totalPages() {
+            return size <= 0 ? 0 : (int) Math.ceil(total / (double) size);
+        }
     }
 }
