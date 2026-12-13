@@ -18,6 +18,55 @@ const SHIPPING_BASE = (import.meta.env.VITE_SHIPPING_API_URL ?? "http://localhos
 
 let accessToken = null;
 let refreshPromise = null;
+let cachedUser = null;
+let sessionChecked = false;
+let mePromise = null;
+const authListeners = new Set();
+
+function notifyAuthListeners() {
+  authListeners.forEach((fn) => {
+    try {
+      fn(cachedUser);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function subscribeAuth(listener) {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+export function getCachedUser() {
+  return cachedUser;
+}
+
+export function isSessionChecked() {
+  return sessionChecked;
+}
+
+export async function ensureAuthUser() {
+  if (cachedUser && accessToken) return cachedUser;
+  if (sessionChecked && !accessToken) return null;
+  if (mePromise) return mePromise;
+
+  mePromise = authApi
+    .me()
+    .catch((err) => {
+      if (err?.status === 401) {
+        cachedUser = null;
+        sessionChecked = true;
+        notifyAuthListeners();
+        return null;
+      }
+      throw err;
+    })
+    .finally(() => {
+      mePromise = null;
+    });
+  return mePromise;
+}
 
 export class ApiError extends Error {
   constructor(status, code, message, details = [], retryAfter = null) {
@@ -40,6 +89,9 @@ export function setAccessToken(token) {
 
 export function clearAccessToken() {
   accessToken = null;
+  cachedUser = null;
+  sessionChecked = true;
+  notifyAuthListeners();
 }
 
 function sleep(ms) {
@@ -202,6 +254,7 @@ export const authApi = {
       includeCredentials: true,
     });
     setAccessToken(data?.accessToken || null);
+    await this.me().catch(() => null);
     return data;
   },
 
@@ -229,12 +282,16 @@ export const authApi = {
     }
   },
 
-  me() {
-    return request(AUTH_BASE, "/api/auth/me", {
+  async me() {
+    const user = await request(AUTH_BASE, "/api/auth/me", {
       method: "GET",
       auth: true,
       includeCredentials: true,
     });
+    cachedUser = user || null;
+    sessionChecked = true;
+    notifyAuthListeners();
+    return user;
   },
 
   async changePassword(currentPassword, newPassword) {
