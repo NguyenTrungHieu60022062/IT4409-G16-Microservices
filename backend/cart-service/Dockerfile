@@ -10,7 +10,7 @@ RUN mvn -B -q package -DskipTests
 FROM eclipse-temurin:21-jre
 RUN groupadd --system app && useradd --system --gid app --uid 10001 --no-create-home app
 WORKDIR /app
-COPY --from=build /src/target/product-service-*.jar app.jar
+COPY --from=build /src/target/cart-service-*.jar app.jar
 USER 10001
-EXPOSE 8086
+EXPOSE 8087
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

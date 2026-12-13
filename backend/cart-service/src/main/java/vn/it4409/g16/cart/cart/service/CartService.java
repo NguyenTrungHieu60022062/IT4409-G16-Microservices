@@ -22,6 +22,9 @@ import vn.it4409.g16.cart.cart.dto.UpdateCartItemRequest;
 @Transactional
 public class CartService {
 
+    /** Giới hạn số lượng mỗi dòng giỏ hàng (khớp @Max trong DTO). */
+    private static final int MAX_ITEM_QUANTITY = 999;
+
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductClient productClient;
@@ -82,7 +85,16 @@ public class CartService {
             );
             cart.addItem(item);
         } else {
-            item.setQuantity(item.getQuantity() + request.quantity());
+            long total = (long) item.getQuantity() + request.quantity();
+
+            if (total > MAX_ITEM_QUANTITY) {
+                throw ApiException.conflict(
+                        "QUANTITY_LIMIT_EXCEEDED",
+                        "Số lượng tối đa cho mỗi sản phẩm là " + MAX_ITEM_QUANTITY + "."
+                );
+            }
+
+            item.setQuantity((int) total);
         }
 
         cartRepository.save(cart);
