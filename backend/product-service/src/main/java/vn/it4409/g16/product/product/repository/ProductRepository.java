@@ -1,6 +1,8 @@
 
 package vn.it4409.g16.product.product.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +19,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import vn.it4409.g16.product.product.entity.Product;
+import vn.it4409.g16.product.product.entity.ProductStatus;
 
 public interface ProductRepository extends
         JpaRepository<Product, UUID>,
@@ -26,6 +29,9 @@ public interface ProductRepository extends
     @Override
     @EntityGraph(attributePaths = "category")
     Page<Product> findAll(Specification<Product> spec, Pageable pageable);
+
+    /** Tra cứu hàng loạt theo danh sách id (không cần category nên không phát sinh N+1). */
+    List<Product> findByIdInAndStatus(Collection<UUID> ids, ProductStatus status);
 
     Optional<Product> findBySku(String sku);
 

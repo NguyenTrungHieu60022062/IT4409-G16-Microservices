@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -61,6 +62,9 @@ class CartControllerTest {
                 userId,
                 CartStatus.ACTIVE,
                 List.of(),
+                0,
+                BigDecimal.ZERO,
+                false,
                 null,
                 null
         );
