@@ -76,6 +76,7 @@ public class ProductService {
                 page,
                 size,
                 Sort.by(sortDirection, normalizedSortBy)
+                        .and(Sort.by(Sort.Direction.ASC, "id")) // khoá phụ: phân trang ổn định khi giá trị bằng nhau
         );
 
         Specification<Product> specification = (root, query, criteriaBuilder) -> {
@@ -117,18 +118,20 @@ public class ProductService {
 
             if (!normalizedKeyword.isBlank()) {
                 String pattern = "%"
-                        + normalizedKeyword.toLowerCase(Locale.ROOT)
+                        + escapeLike(normalizedKeyword.toLowerCase(Locale.ROOT))
                         + "%";
 
                 predicates.add(
                         criteriaBuilder.or(
                                 criteriaBuilder.like(
                                         criteriaBuilder.lower(root.get("name")),
-                                        pattern
+                                        pattern,
+                                        '\\'
                                 ),
                                 criteriaBuilder.like(
                                         criteriaBuilder.lower(root.get("sku")),
-                                        pattern
+                                        pattern,
+                                        '\\'
                                 )
                         )
                 );
@@ -299,7 +302,25 @@ public class ProductService {
             return "";
         }
 
-        return keyword.trim();
+        String trimmed = keyword.trim();
+
+        if (trimmed.length() > 100) {
+            throw ApiException.badRequest(
+                    "INVALID_KEYWORD",
+                    "Keyword must not exceed 100 characters",
+                    List.of()
+            );
+        }
+
+        return trimmed;
+    }
+
+    /** Vô hiệu hoá ký tự đại diện do người dùng nhập (% và _). */
+    private static String escapeLike(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private String normalizeName(String name) {

@@ -62,7 +62,41 @@ class InventoryControllerIntegrationTest {
     }
 
     @Test
-    void shouldAllowPublicAccessToInventory() throws Exception {
+    void shouldRequireAuthenticationForInventoryRead() throws Exception {
+        mockMvc.perform(get("/api/products/{productId}/inventory", product.id()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldRequireAuthenticationForInventoryEvents() throws Exception {
+        mockMvc.perform(get(
+                        "/api/products/{productId}/inventory/events",
+                        product.id()
+                ))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(authorities = "product:read")
+    void shouldRejectInventoryReadWithoutProductWritePermission() throws Exception {
+        mockMvc.perform(get("/api/products/{productId}/inventory", product.id()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldExposeOnlyAvailabilityPublicly() throws Exception {
+        mockMvc.perform(get("/api/products/{productId}/availability", product.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productId").value(product.id().toString()))
+                .andExpect(jsonPath("$.availableQuantity").value(0))
+                .andExpect(jsonPath("$.inStock").value(false))
+                .andExpect(jsonPath("$.reservedQuantity").doesNotExist())
+                .andExpect(jsonPath("$.quantity").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(authorities = "product:write")
+    void shouldReadInventoryWithProductWritePermission() throws Exception {
         mockMvc.perform(get("/api/products/{productId}/inventory", product.id()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.productId").value(product.id().toString()))
@@ -72,7 +106,8 @@ class InventoryControllerIntegrationTest {
     }
 
     @Test
-    void shouldAllowPublicAccessToInventoryEvents() throws Exception {
+    @WithMockUser(authorities = "product:write")
+    void shouldReadInventoryEventsWithProductWritePermission() throws Exception {
         mockMvc.perform(get(
                         "/api/products/{productId}/inventory/events",
                         product.id()
@@ -84,6 +119,7 @@ class InventoryControllerIntegrationTest {
     }
 
     @Test
+    @WithMockUser(authorities = "product:write")
     void shouldReturnNotFoundForUnknownProductInventory() throws Exception {
         mockMvc.perform(get(
                         "/api/products/{productId}/inventory",
@@ -168,6 +204,7 @@ class InventoryControllerIntegrationTest {
     }
 
     @Test
+    @WithMockUser(authorities = "product:write")
     void shouldRejectInvalidInventoryEventPagination() throws Exception {
         mockMvc.perform(get(
                         "/api/products/{productId}/inventory/events",
