@@ -3,6 +3,7 @@ package vn.it4409.g16.cart.cart.service;
 
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -66,6 +67,7 @@ public class ProductClient {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProductDetails(
             UUID id,
             String status

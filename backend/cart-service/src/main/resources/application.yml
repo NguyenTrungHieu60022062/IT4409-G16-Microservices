@@ -1,6 +1,11 @@
-﻿spring:
+spring:
   application:
     name: cart-service
+
+  http:
+    client:
+      connect-timeout: 2s
+      read-timeout: 3s
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/cart_db}
