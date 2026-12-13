@@ -175,4 +175,34 @@ class ProductControllerIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
     }
+
+    @Test
+    void shouldReturnActiveProductsFromBatchEndpointPublicly() throws Exception {
+        ProductResponse product = productService.createProduct(
+                new CreateProductRequest(
+                        category.getId(),
+                        "Mouse",
+                        null,
+                        "MOUSE-001",
+                        new BigDecimal("300000"),
+                        null
+                )
+        );
+
+        mockMvc.perform(get("/api/products/batch")
+                        .param("ids", product.id().toString(), java.util.UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(product.id().toString()))
+                .andExpect(jsonPath("$[0].name").value("Mouse"))
+                .andExpect(jsonPath("$[0].availableQuantity").value(0))
+                .andExpect(jsonPath("$[0].inStock").value(false));
+    }
+
+    @Test
+    void shouldRejectBatchRequestWithoutIds() throws Exception {
+        mockMvc.perform(get("/api/products/batch"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_IDS"));
+    }
 }

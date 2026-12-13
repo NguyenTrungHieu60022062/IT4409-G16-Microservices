@@ -92,4 +92,15 @@ public final class ProductDtos {
             );
         }
     }
+
+    /** Thông tin rút gọn để giỏ hàng/đơn hàng tra cứu nhiều sản phẩm một lần (công khai, chỉ sản phẩm ACTIVE). */
+    public record ProductBatchItem(
+            UUID id,
+            String name,
+            String sku,
+            BigDecimal price,
+            BigDecimal originalPrice,
+            int availableQuantity,
+            boolean inStock
+    ) {}
 }
