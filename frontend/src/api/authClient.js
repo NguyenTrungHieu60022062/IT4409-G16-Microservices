@@ -15,6 +15,7 @@ const USER_BASE = (import.meta.env.VITE_USER_API_URL ?? "http://localhost:8082")
 const NOTIFICATION_BASE = (import.meta.env.VITE_NOTIFICATION_API_URL ?? "http://localhost:8083").replace(/\/$/, "");
 const PAYMENT_BASE = (import.meta.env.VITE_PAYMENT_API_URL ?? "http://localhost:8084").replace(/\/$/, "");
 const SHIPPING_BASE = (import.meta.env.VITE_SHIPPING_API_URL ?? "http://localhost:8085").replace(/\/$/, "");
+const ORDER_BASE = (import.meta.env.VITE_ORDER_API_URL ?? "http://localhost:8088").replace(/\/$/, "");
 
 let accessToken = null;
 let refreshPromise = null;
@@ -141,14 +142,14 @@ export async function refreshSession() {
   return refreshPromise;
 }
 
-async function request(baseUrl, path, { method = "GET", body, auth = true, includeCredentials = false } = {}) {
+async function request(baseUrl, path, { method = "GET", body, auth = true, includeCredentials = false, headers: extraHeaders } = {}) {
   let token = accessToken;
   if (auth && !token) {
     token = await refreshSession();
   }
 
   const doCall = async (bearerToken) => {
-    const headers = { Accept: "application/json" };
+    const headers = { Accept: "application/json", ...(extraHeaders || {}) };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
@@ -387,6 +388,51 @@ export const shippingApi = {
   updateStatus(id, status, location = "", description = "") {
     return request(SHIPPING_BASE, `/api/admin/shipments/${encodeURIComponent(id)}/status`, {
       method: "PATCH", body: { status, location, description }, auth: true,
+    });
+  },
+};
+
+export const orderApi = {
+  mine(status) {
+    const query = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
+    return request(ORDER_BASE, `/api/orders/me${query}`, { auth: true });
+  },
+  get(id) {
+    return request(ORDER_BASE, `/api/orders/me/${encodeURIComponent(id)}`, { auth: true });
+  },
+  /**
+   * items bỏ trống/undefined -> đặt toàn bộ giỏ hàng. idempotencyKey giữ nguyên khi bấm đặt lại
+   * để không tạo đơn trùng.
+   */
+  create({ receiverName, receiverPhone, shippingAddress, note, items }, idempotencyKey) {
+    const body = { receiverName, receiverPhone, shippingAddress, note: note || null };
+    if (items && items.length > 0) body.items = items;
+    return request(ORDER_BASE, "/api/orders", {
+      method: "POST",
+      body,
+      auth: true,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    });
+  },
+  cancel(id, reason = "") {
+    return request(ORDER_BASE, `/api/orders/me/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      body: { reason: reason || null },
+      auth: true,
+    });
+  },
+  adminList(status) {
+    const query = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
+    return request(ORDER_BASE, `/api/admin/orders${query}`, { auth: true });
+  },
+  adminGet(id) {
+    return request(ORDER_BASE, `/api/admin/orders/${encodeURIComponent(id)}`, { auth: true });
+  },
+  updateStatus(id, status, reason = "") {
+    return request(ORDER_BASE, `/api/admin/orders/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body: { status, reason: reason || null },
+      auth: true,
     });
   },
 };
