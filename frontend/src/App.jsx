@@ -9,11 +9,12 @@ import Payment from "./pages/Payment.jsx";
 import ProductInventory from "./pages/Product&Inventory.jsx";
 import Register from "./pages/Register.jsx";
 import Shipping from "./pages/Shipping.jsx";
+import G16MartShell from "./components/G16MartShell.jsx";
 
 function AppLayout() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/account" replace />} />
+      <Route path="/" element={<Navigate to="/products" replace />} />
       <Route path="/account" element={<Account />} />
       <Route path="/cart" element={<CartService />} />
       <Route path="/orders" element={<Order />} />
@@ -30,11 +31,14 @@ function AppLayout() {
 
 function NotFound() {
   return (
-    <main className="not-found">
-      <h1>Không tìm thấy trang</h1>
-      <p>Đường dẫn này chưa có chức năng tương ứng trong project hiện tại.</p>
-      <NavLink to="/account">Quay về trang tài khoản</NavLink>
-    </main>
+    <G16MartShell>
+      <div className="container not-found">
+        <div className="code">404</div>
+        <h1>Không tìm thấy trang</h1>
+        <p>Đường dẫn này không tồn tại hoặc đã được chuyển đi.</p>
+        <NavLink to="/products" className="btn btn--indigo">Về cửa hàng</NavLink>
+      </div>
+    </G16MartShell>
   );
 }
 

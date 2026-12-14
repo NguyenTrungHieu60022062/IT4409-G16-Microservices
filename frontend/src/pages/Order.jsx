@@ -499,14 +499,18 @@ export default function Order() {
             </p>
 
             <h3>Lịch sử</h3>
-            <ul>
+            <div className="shipping-timeline">
               {detail.history.map((event, index) => (
-                <li key={index}>
-                  {date(event.createdAt)} — {STATUS_LABELS[event.toStatus] || event.toStatus}
-                  {event.note ? ` (${event.note})` : ""}
-                </li>
+                <div key={index} className={`timeline-item ${index === detail.history.length - 1 ? "active" : "completed"}`}>
+                  <span className="timeline-dot">{index === detail.history.length - 1 ? "•" : "✓"}</span>
+                  <div>
+                    <strong>{STATUS_LABELS[event.toStatus] || event.toStatus}</strong>
+                    <small>{date(event.createdAt)}</small>
+                    {event.note && <p>{event.note}</p>}
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           </section>
         )}
 

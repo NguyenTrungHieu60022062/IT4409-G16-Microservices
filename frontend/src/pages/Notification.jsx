@@ -106,10 +106,10 @@ export default function Notification() {
         {!admin && <section className="panel"><label className="check"><input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> Chỉ xem thông báo chưa đọc</label></section>}
         <section className="panel"><div className="panel-head"><div><h2>{admin ? "Lịch sử thông báo" : "Thông báo của tôi"}</h2><p>{items.length} mục</p></div><button className="btn btn--ghost" onClick={() => load()} disabled={loading}>Tải lại</button></div>
           {loading ? <p role="status">Đang tải…</p> : items.length === 0 ? <p>Chưa có thông báo.</p> : items.map((item) => (
-            <article className="notice" key={item.id}>
+            <article className={`notice${!admin && !item.read ? " is-unread" : ""}`} key={item.id}>
               <span className="notice-icon">{item.read ? "✓" : "•"}</span>
-              <div className="notice-body"><b>{item.title}</b><span className={`status ${item.deliveryStatus === "SENT" ? "success" : item.deliveryStatus === "FAILED" ? "failed" : "waiting"}`}>{item.deliveryStatus}</span><p>{item.content}</p><small>{TYPE_LABELS[item.type] || item.type} · {date(item.createdAt)}{admin ? ` · ${item.userId}` : ""}</small></div>
-              {!admin && !item.read && <button className="btn btn--ghost" onClick={() => markRead(item)}>Đánh dấu đã đọc</button>}
+              <div className="notice-body"><b>{item.title}</b>{item.deliveryStatus && <span className={`status ${item.deliveryStatus === "SENT" ? "success" : item.deliveryStatus === "FAILED" ? "failed" : "waiting"}`}>{item.deliveryStatus}</span>}<p>{item.content}</p><small>{TYPE_LABELS[item.type] || item.type} · {date(item.createdAt)}{admin ? ` · ${item.userId}` : ""}</small></div>
+              {!admin && !item.read && <button className="btn btn--ghost btn--sm" onClick={() => markRead(item)}>Đánh dấu đã đọc</button>}
             </article>
           ))}
         </section>
