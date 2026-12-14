@@ -64,6 +64,16 @@ Chạy riêng để dev: `PRODUCT_SERVICE_URL`, `CART_SERVICE_URL`, `PAYMENT_SER
 Order Service gọi API nội bộ của hai service (header `X-Internal-Service-Token` = `ORDER_SERVICE_TOKEN`), tất cả idempotent theo `orderId`:
 
 - `POST /internal/payments` — lấy hoặc tạo giao dịch của đơn; `POST /internal/payments/orders/{orderId}/complete` — ghi nhận đã thu tiền; `POST /internal/payments/orders/{orderId}/cancel` — hủy giao dịch / tạo yêu cầu hoàn tiền.
-- `POST /internal/shipments` — lấy hoặc tạo vận đơn (đơn vị vận chuyển lấy từ `ORDER_SHIPPING_CARRIER`, mặc định `Sprylo Express`).
+- `POST /internal/shipments` — lấy hoặc tạo vận đơn (đơn vị vận chuyển lấy từ `ORDER_SHIPPING_CARRIER`, mặc định `Sprylo Express`); `GET /internal/shipments/orders/{orderId}` — đọc vận đơn (job đối soát).
 
-Với đơn trả trước, admin đánh dấu giao dịch `SUCCESS` ở trang Thanh toán rồi mới xác nhận đơn (trong thời gian giữ hàng). Trạng thái vận đơn vẫn cập nhật ở Shipping Service; đơn chưa tự chuyển `COMPLETED` khi vận đơn `DELIVERED`.
+Với đơn trả trước, admin đánh dấu giao dịch `SUCCESS` ở trang Thanh toán rồi mới xác nhận đơn (trong thời gian giữ hàng).
+
+## Đồng bộ từ vận đơn
+
+Shipping Service báo trạng thái vận đơn mới (sau khi commit) tới `POST /internal/orders/{orderId}/shipment-status` của Order Service, body `{"status":"DELIVERED"}`, cùng header `X-Internal-Service-Token`:
+
+- `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY` -> đơn `CONFIRMED` chuyển `SHIPPING`.
+- `DELIVERED` -> đơn chuyển `COMPLETED` (qua `SHIPPING` nếu đang `CONFIRMED`); đơn COD ghi nhận giao dịch `SUCCESS`. Nếu Payment Service lỗi, đơn giữ nguyên để lần sau thử lại.
+- Trạng thái khác (`WAITING_PICKUP`, `DELIVERY_FAILED`, `RETURNED`) hoặc đơn đã ở trạng thái đích: bỏ qua. Gọi lại nhiều lần là an toàn.
+
+Lần báo bị lỗi (order-service tắt, mạng chập chờn) chỉ ghi log ở Shipping Service. `ShipmentSyncJob` trong Order Service định kỳ (`ORDER_SHIPMENT_SYNC_MS`, mặc định 5 phút) đọc `GET /internal/shipments/orders/{orderId}` cho các đơn `CONFIRMED`/`SHIPPING` đã có vận đơn và đồng bộ lại.

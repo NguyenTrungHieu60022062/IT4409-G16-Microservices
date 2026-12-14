@@ -4,19 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# URL backend mà TRÌNH DUYỆT gọi tới (mặc định: các port đã publish trên localhost)
-ARG VITE_AUTH_API_URL=http://localhost:8081
-ARG VITE_USER_API_URL=http://localhost:8082
-ARG VITE_NOTIFICATION_API_URL=http://localhost:8083
-ARG VITE_PAYMENT_API_URL=http://localhost:8084
-ARG VITE_SHIPPING_API_URL=http://localhost:8085
-ARG VITE_PRODUCT_API_URL=http://localhost:8086
-ARG VITE_CART_API_URL=http://localhost:8087
-ARG VITE_ORDER_API_URL=http://localhost:8088
-ENV VITE_AUTH_API_URL=$VITE_AUTH_API_URL VITE_USER_API_URL=$VITE_USER_API_URL \
-    VITE_NOTIFICATION_API_URL=$VITE_NOTIFICATION_API_URL VITE_PAYMENT_API_URL=$VITE_PAYMENT_API_URL \
-    VITE_SHIPPING_API_URL=$VITE_SHIPPING_API_URL VITE_PRODUCT_API_URL=$VITE_PRODUCT_API_URL \
-    VITE_CART_API_URL=$VITE_CART_API_URL VITE_ORDER_API_URL=$VITE_ORDER_API_URL
+# Mặc định gọi API cùng origin (/api/...), nginx chuyển tới API Gateway.
+ARG VITE_API_BASE_URL=
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
 # ---- runtime ----

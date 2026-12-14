@@ -1,11 +1,13 @@
 package vn.it4409.g16.order.order.client;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -51,6 +53,25 @@ public class ShippingClient {
         } catch (RestClientException e) {
             throw ApiException.of(HttpStatus.BAD_GATEWAY,
                     "SHIPPING_SERVICE_ERROR", "Không tạo được vận đơn ở Shipping Service.");
+        }
+    }
+
+    /** Vận đơn mới nhất của đơn; empty nếu Shipping Service chưa có vận đơn nào. */
+    public Optional<ShipmentView> findShipment(UUID orderId) {
+        try {
+            return Optional.ofNullable(restClient.get()
+                    .uri("/internal/shipments/orders/{orderId}", orderId)
+                    .header(PaymentClient.TOKEN_HEADER, internalToken)
+                    .retrieve()
+                    .body(ShipmentView.class));
+        } catch (HttpClientErrorException.NotFound e) {
+            return Optional.empty();
+        } catch (ResourceAccessException e) {
+            throw ApiException.of(HttpStatus.SERVICE_UNAVAILABLE,
+                    "SHIPPING_SERVICE_UNAVAILABLE", "Shipping Service hiện không khả dụng.");
+        } catch (RestClientException e) {
+            throw ApiException.of(HttpStatus.BAD_GATEWAY,
+                    "SHIPPING_SERVICE_ERROR", "Không đọc được vận đơn ở Shipping Service.");
         }
     }
 
