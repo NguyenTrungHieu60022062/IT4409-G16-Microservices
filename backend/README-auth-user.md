@@ -1,4 +1,4 @@
-# Sprylo — Auth Service (`:8081`) & User Service (`:8082`)
+# G16-Mart — Auth Service (`:8081`) & User Service (`:8082`)
 
 Tài liệu tích hợp nhanh cho 2 microservice phụ trách **Đăng ký, Đăng nhập, Tài khoản & Phân quyền RBAC**.
 

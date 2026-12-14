@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, cartApi, productApi } from "../api/authClient.js";
 
 const money = (v) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v || 0);
@@ -28,7 +28,7 @@ export default function ProductInventory() {
 
   const admin = me?.role === "ADMIN";
 
-  useEffect(() => { document.title = "Sản phẩm & tồn kho | Sprylo"; }, []);
+  useEffect(() => { document.title = "Sản phẩm & tồn kho | G16-Mart"; }, []);
   useEffect(() => { setSearchText(keyword); }, [keyword]);
 
   useEffect(() => {
@@ -114,7 +114,7 @@ export default function ProductInventory() {
 
   const totalPages = data.totalPages || Math.ceil((data.total || 0) / (data.size || 12));
 
-  return <SpryloShell>
+  return <G16MartShell>
     <section className="page-head"><div className="container">
       <div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Sản phẩm</span></div>
       <h1>Sản phẩm &amp; tồn kho</h1>
@@ -175,5 +175,5 @@ export default function ProductInventory() {
         </div>}
       </section>
     </div>
-  </SpryloShell>;
+  </G16MartShell>;
 }

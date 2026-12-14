@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, evaluatePassword } from "../api/authClient.js";
 
 export default function Register() {
@@ -17,7 +17,7 @@ export default function Register() {
   const [alert, setAlert] = useState(null);
 
   useEffect(() => {
-    document.title = "Đăng ký | Sprylo";
+    document.title = "Đăng ký | G16-Mart";
   }, []);
 
   const pwStrength = useMemo(() => evaluatePassword(password, email), [password, email]);
@@ -83,7 +83,7 @@ export default function Register() {
   }
 
   return (
-    <SpryloShell>
+    <G16MartShell>
       <section className="auth-section">
         <div className="container">
           <div className="auth-shell">
@@ -265,7 +265,7 @@ export default function Register() {
                     />{" "}
                     <span>
                       Tôi đồng ý với <strong>Điều khoản sử dụng</strong> và{" "}
-                      <strong>Chính sách quyền riêng tư</strong> của Sprylo.
+                      <strong>Chính sách quyền riêng tư</strong> của G16-Mart.
                     </span>
                   </label>
                   {fieldErrors.terms && <span className="error">{fieldErrors.terms}</span>}
@@ -287,6 +287,6 @@ export default function Register() {
           </div>
         </div>
       </section>
-    </SpryloShell>
+    </G16MartShell>
   );
 }

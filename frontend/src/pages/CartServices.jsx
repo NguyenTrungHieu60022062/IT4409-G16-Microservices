@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { cartApi } from "../api/authClient.js";
 
 const money = (v) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v || 0);
@@ -12,7 +12,7 @@ export default function CartService() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  useEffect(() => { document.title = "Giỏ hàng | Sprylo"; }, []);
+  useEffect(() => { document.title = "Giỏ hàng | G16-Mart"; }, []);
 
   const handleError = useCallback((err, fallback) => {
     if (err.status === 401) navigate("/login?next=%2Fcart", { replace: true, state: { message: "Đăng nhập để xem giỏ hàng." } });
@@ -53,7 +53,7 @@ export default function CartService() {
   }
 
   const items = cart?.items || [];
-  return <SpryloShell>
+  return <G16MartShell>
     <section className="page-head"><div className="container">
       <div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Giỏ hàng</span></div>
       <h1>Giỏ hàng của bạn</h1><p>Thêm, sửa, xoá sản phẩm trước khi đặt hàng.</p>
@@ -87,5 +87,5 @@ export default function CartService() {
         <button className="btn btn--indigo" disabled={cart?.hasIssues} onClick={() => navigate("/orders")}>Tiến hành đặt hàng</button>
       </section>}
     </div>
-  </SpryloShell>;
+  </G16MartShell>;
 }

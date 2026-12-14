@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, orderApi } from "../api/authClient.js";
 
 const STATUS_LABELS = {
@@ -82,7 +82,7 @@ export default function Order() {
   );
 
   useEffect(() => {
-    document.title = "Đơn hàng | Sprylo";
+    document.title = "Đơn hàng | G16-Mart";
     let cancelled = false;
     authApi
       .me()
@@ -254,7 +254,7 @@ export default function Order() {
   }
 
   return (
-    <SpryloShell>
+    <G16MartShell>
       <section className="page-head">
         <div className="container">
           <div className="crumbs">
@@ -583,6 +583,6 @@ export default function Order() {
           )}
         </section>
       </div>
-    </SpryloShell>
+    </G16MartShell>
   );
 }

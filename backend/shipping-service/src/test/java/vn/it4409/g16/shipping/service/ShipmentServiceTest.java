@@ -49,7 +49,7 @@ class ShipmentServiceTest {
         service.ensureForOrder(request());
 
         verify(repo).insert(any(), argThat(code -> code.startsWith("SP-") && code.length() == 23),
-                eq(new NewShipment(orderId, request().customerId(), "Sprylo Express", "Nguyen Van A", "0912345678", "Ha Noi")));
+                eq(new NewShipment(orderId, request().customerId(), "G16-Mart Express", "Nguyen Van A", "0912345678", "Ha Noi")));
         verify(repo).insertEvent(any(), eq(ShipmentStatus.WAITING_PICKUP), eq(null), anyString());
     }
 
@@ -96,14 +96,14 @@ class ShipmentServiceTest {
     }
 
     private NewShipment request() {
-        return new NewShipment(orderId, CUSTOMER, " Sprylo Express ", " Nguyen Van A ", "0912345678 ", " Ha Noi");
+        return new NewShipment(orderId, CUSTOMER, " G16-Mart Express ", " Nguyen Van A ", "0912345678 ", " Ha Noi");
     }
 
     private static final UUID CUSTOMER = UUID.randomUUID();
 
     private Shipment shipment(UUID id, String status) {
         OffsetDateTime now = OffsetDateTime.now();
-        return new Shipment(id, "SP-1", orderId, CUSTOMER, "Sprylo Express", "Nguyen Van A", "0912345678", "Ha Noi",
+        return new Shipment(id, "SP-1", orderId, CUSTOMER, "G16-Mart Express", "Nguyen Van A", "0912345678", "Ha Noi",
                 status, null, null, now, now);
     }
 }

@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
-import "./styles/sprylo.css";
+import "./styles/g16mart.css";
 import "./styles/auth.css";
 import "./styles/style.css";
 

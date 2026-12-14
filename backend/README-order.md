@@ -64,7 +64,7 @@ Chạy riêng để dev: `PRODUCT_SERVICE_URL`, `CART_SERVICE_URL`, `PAYMENT_SER
 Order Service gọi API nội bộ của hai service (header `X-Internal-Service-Token` = `ORDER_SERVICE_TOKEN`), tất cả idempotent theo `orderId`:
 
 - `POST /internal/payments` — lấy hoặc tạo giao dịch của đơn; `POST /internal/payments/orders/{orderId}/complete` — ghi nhận đã thu tiền; `POST /internal/payments/orders/{orderId}/cancel` — hủy giao dịch / tạo yêu cầu hoàn tiền.
-- `POST /internal/shipments` — lấy hoặc tạo vận đơn (đơn vị vận chuyển lấy từ `ORDER_SHIPPING_CARRIER`, mặc định `Sprylo Express`); `GET /internal/shipments/orders/{orderId}` — đọc vận đơn (job đối soát).
+- `POST /internal/shipments` — lấy hoặc tạo vận đơn (đơn vị vận chuyển lấy từ `ORDER_SHIPPING_CARRIER`, mặc định `G16-Mart Express`); `GET /internal/shipments/orders/{orderId}` — đọc vận đơn (job đối soát).
 
 Với đơn trả trước, admin đánh dấu giao dịch `SUCCESS` ở trang Thanh toán rồi mới xác nhận đơn (trong thời gian giữ hàng).
 
