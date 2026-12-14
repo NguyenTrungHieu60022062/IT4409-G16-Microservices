@@ -1,81 +1,147 @@
+
 # IT4409-G16 — G16-Mart Microservices
 
-Ứng dụng mua sắm full-stack với backend microservices (Spring Boot 3.5 / Java 21), mỗi service có PostgreSQL riêng (database-per-service) và một SPA React + Vite.
+## 1. Giới thiệu
 
-## Kiến trúc
+G16-Mart là ứng dụng thương mại điện tử được xây dựng theo kiến trúc Microservices, sử dụng Spring Boot cho Backend và React cho Frontend.
 
-| Service | Cổng | Database | Vai trò |
+Hệ thống hỗ trợ quản lý người dùng, sản phẩm, giỏ hàng, đơn hàng, thanh toán, vận chuyển và thông báo.
+
+**Công nghệ sử dụng:**
+- Backend: Spring Boot 3.5, Java 21.
+- Frontend: React, Vite.
+- Database: PostgreSQL.
+- Authentication: JWT RS256, JWKS.
+- Deployment: Docker, Docker Compose.
+
+## 2. Kiến trúc hệ thống
+
+Mỗi service hoạt động độc lập và sử dụng database riêng.
+
+| Service | Port | Database | Chức năng |
 |---|---:|---|---|
-| `gateway-service` | 8080 | — | API Gateway (Spring Cloud Gateway): cổng vào duy nhất, định tuyến `/api/**` tới các service |
-| `auth-service` | 8081 | `auth` | Đăng ký/đăng nhập, JWT RS256 + JWKS, refresh token xoay vòng, RBAC, audit |
-| `user-service` | 8082 | `users` | Hồ sơ, sổ địa chỉ, mã hoá SĐT (AES-256-GCM) |
-| `notification-service` | 8083 | `notification` | Thông báo cho người dùng / quản trị |
-| `payment-service` | 8084 | `payment` | Giao dịch thanh toán và hoàn tiền |
-| `shipping-service` | 8085 | `shipping` | Vận đơn và theo dõi vận chuyển |
-| `product-service` | 8086 | `product` | Danh mục, sản phẩm, tồn kho, giữ hàng (reservation) |
-| `cart-service` | 8087 | `cart_db` | Giỏ hàng theo người dùng |
-| `order-service` | 8088 | `order_db` | Đặt hàng từ giỏ/tay, giữ hàng, tự hết hạn đơn PENDING, tự hoàn tất khi vận đơn đã giao |
-| `frontend` | 5173 | — | React SPA (nginx khi chạy bằng Docker) |
+| Gateway | 8080 | - | Định tuyến API |
+| Auth | 8081 | auth | Đăng nhập, đăng ký, phân quyền |
+| User | 8082 | users | Quản lý người dùng |
+| Notification | 8083 | notification | Quản lý thông báo |
+| Payment | 8084 | payment | Thanh toán, hoàn tiền |
+| Shipping | 8085 | shipping | Quản lý vận chuyển |
+| Product | 8086 | product | Sản phẩm, tồn kho |
+| Cart | 8087 | cart_db | Quản lý giỏ hàng |
+| Order | 8088 | order_db | Quản lý đơn hàng |
+| Frontend | 5173 | - | Giao diện người dùng |
 
-Trình duyệt chỉ nói chuyện với frontend: nginx của frontend chuyển `/api/**` tới gateway, gateway định tuyến theo tiền tố (`/api/auth`, `/api/users`, `/api/products`, `/api/orders`...) tới từng service. `/internal/**` không có route nên không gọi được từ ngoài, và gateway xoá header `X-Internal-Service-Token` client gửi lên. Gateway không tự kiểm tra JWT: mỗi service vẫn xác thực access token qua JWKS của auth-service (`iss=g16-auth-service`, `aud=g16-api`, chỉ RS256).
+**Luồng hoạt động:**
 
-Order-service gọi product, payment và shipping-service bằng token nội bộ (`X-Internal-Service-Token`) và gọi cart-service bằng chính token của người dùng: đặt đơn tự tạo giao dịch thanh toán, xác nhận đơn tự tạo vận đơn. Khi vận đơn đổi trạng thái, shipping-service báo ngược lại cho order-service: đã lấy hàng thì đơn chuyển `SHIPPING`, đã giao (`DELIVERED`) thì đơn tự `COMPLETED` (COD ghi nhận đã thu tiền). Một job đối soát trong order-service đồng bộ lại nếu lần báo bị lỗi (xem `backend/README-order.md`).
+Frontend → API Gateway → Backend Services → PostgreSQL.
 
-Payment, shipping và notification chia lớp `web` (controller) → `service` (nghiệp vụ, transaction) → `repository` (SQL qua `JdbcTemplate`).
+Các service giao tiếp với nhau thông qua API. Gateway định tuyến các request `/api/**`, trong khi các API nội bộ không được mở ra bên ngoài.
 
-## Chạy toàn bộ hệ thống
+Hệ thống sử dụng JWT để xác thực, RBAC để phân quyền và Internal Service Token để bảo vệ giao tiếp nội bộ.
 
-Yêu cầu: Docker + Docker Compose.
+## 3. Chức năng chính
+
+- **Tài khoản:** Đăng ký, đăng nhập, làm mới token và quản lý thông tin người dùng.
+- **Sản phẩm:** Quản lý danh mục, sản phẩm và tồn kho.
+- **Giỏ hàng:** Thêm, sửa, xóa sản phẩm trong giỏ.
+- **Đơn hàng:** Tạo đơn, giữ hàng và theo dõi trạng thái.
+- **Thanh toán:** Tạo giao dịch và xử lý hoàn tiền.
+- **Vận chuyển:** Tạo vận đơn và cập nhật trạng thái giao hàng.
+- **Thông báo:** Quản lý thông báo người dùng và quản trị viên.
+
+### Quy trình đặt hàng
+
+1. Khách hàng thêm sản phẩm vào giỏ hàng.
+2. Order Service tiếp nhận yêu cầu và kiểm tra tồn kho thông qua Product Service.
+3. Hệ thống giữ hàng và tạo giao dịch thanh toán.
+4. Sau khi đơn hàng được xác nhận, Shipping Service tạo vận đơn.
+5. Trạng thái vận chuyển được đồng bộ về Order Service.
+6. Khi giao hàng thành công, đơn hàng tự động chuyển sang `COMPLETED`.
+
+## 4. Hướng dẫn chạy dự án
+
+**Yêu cầu:** Docker và Docker Compose.
+
+### Bước 1: Tải mã nguồn
+
+```bash
+git clone <repository-url>
+cd IT4409-G16-Microservices
+```
+
+### Bước 2: Cấu hình môi trường
 
 ```bash
 cp .env.example .env
-# Điền các mật khẩu ngẫu nhiên, ORDER_SERVICE_TOKEN và USER_PII_KEY:
-openssl rand -base64 24   # mật khẩu DB / token
-openssl rand -base64 32   # USER_PII_KEY
+```
+
+Điền các thông tin cần thiết vào `.env`, bao gồm mật khẩu database, `ORDER_SERVICE_TOKEN` và `USER_PII_KEY`.
+
+Có thể tạo giá trị ngẫu nhiên bằng:
+
+```bash
+openssl rand -base64 24
+openssl rand -base64 32
+```
+
+### Bước 3: Khởi chạy
+
+```bash
 docker compose up -d --build
 ```
 
-Mở http://localhost:5173. Chỉ frontend (5173) và gateway (http://localhost:8080, để thử API bằng Postman/curl) được mở ra máy host, đều bind `127.0.0.1`; các service còn lại chỉ nằm trong mạng nội bộ Docker.
-
-### Tạo quản trị viên đầu tiên
-1. Đăng ký một tài khoản bình thường trên giao diện.
-2. Đặt `AUTH_BOOTSTRAP_ADMIN_EMAIL=<email đó>` trong `.env`, chạy `docker compose up -d auth-service`.
-3. Xoá giá trị đó khỏi `.env` (chỉ có tác dụng khi hệ thống chưa có ADMIN).
-
-Admin tạo danh mục/sản phẩm ở `/products`, nhập kho bằng “Điều chỉnh kho”; khách thêm vào giỏ ở `/cart` rồi đặt hàng ở `/orders`.
-
-## Phát triển cục bộ
+Kiểm tra container:
 
 ```bash
-# Backend (mỗi service): cần Java 21 + Maven, Postgres và biến DB_URL/DB_USER/DB_PASSWORD
-cd backend/<service> && mvn spring-boot:run
-
-# Gateway (định tuyến tới các service chạy ở localhost:8081..8088, đổi bằng biến *_SERVICE_URL)
-cd backend/gateway-service && mvn spring-boot:run   # http://localhost:8080
-
-# Frontend
-cd frontend && npm install && npm run dev      # http://localhost:5173, /api chuyển tới gateway :8080
+docker compose ps
 ```
 
-Frontend gọi API bằng đường dẫn `/api/...` cùng origin; muốn gọi thẳng gateway ở địa chỉ khác thì đặt `VITE_API_BASE_URL` (xem `frontend/.env.example`).
+Truy cập:
+- Frontend: http://localhost:5173
+- API Gateway: http://localhost:8080
 
-## Kiểm thử và CI
+Dừng hệ thống:
 
-`mvn verify` trong từng service; GitHub Actions (`.github/workflows/ci.yml`) build & test gateway và 8 service, build frontend và kiểm tra cú pháp `docker-compose.yml`. Thư viện Maven được cache riêng theo từng service và Maven tự thử lại khi Maven Central trả 429/503.
+```bash
+docker compose down
+```
 
-Mọi service đều có test. Test repository/service của payment, shipping và notification chạy SQL thật trên PostgreSQL embedded (thư viện `io.zonky.test:embedded-postgres`, không cần Docker); gateway được test định tuyến bằng `MockWebServer`.
+## 5. Kiểm thử và phát triển
 
-## Tài liệu
+**Kiểm thử Backend:** Chạy trong thư mục từng service:
 
-- `backend/README-auth-user.md` — Auth & User, hợp đồng JWT
-- `backend/README-order.md` — Order
-- `backend/README-notification-payment-shipping.md` — Notification, Payment, Shipping
-- `database/README.md` — script SQL tham chiếu (schema thật do Flyway quản lý trong từng service)
-- `frontend/README.md` — Frontend
+```bash
+mvn verify
+```
 
-## Việc còn lại
+**Chạy Frontend ở chế độ phát triển:**
 
-- Đơn trả trước chưa tự xác nhận khi giao dịch chuyển `SUCCESS` (admin vẫn xác nhận tay), và vận đơn `DELIVERY_FAILED`/`RETURNED` chưa tự xử lý đơn (admin xử lý).
-- Notification chưa được các service khác gọi tự động (vd. báo khách khi đơn được xác nhận / đang giao).
-- Gateway mới chỉ định tuyến; có thể thêm rate limit chung và kiểm tra JWT sớm ở gateway.
-- Thêm Maven wrapper (`mvn wrapper:wrapper`) cho order, payment, shipping, notification, gateway.
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Dự án sử dụng GitHub Actions để tự động build và kiểm thử các backend service, frontend và cấu hình Docker Compose.
+
+Các bài kiểm thử sử dụng MockWebServer và PostgreSQL embedded tùy theo service.
+
+## 6. Tài liệu và hướng phát triển
+
+**Tài liệu chi tiết:**
+- `backend/README-auth-user.md`: Auth và User.
+- `backend/README-order.md`: Order Service.
+- `backend/README-notification-payment-shipping.md`: Notification, Payment và Shipping.
+- `database/README.md`: Script SQL tham khảo.
+- `frontend/README.md`: Hướng dẫn Frontend.
+
+**Hướng phát triển:**
+- Tự động xử lý đơn hàng khi thanh toán thành công.
+- Hoàn thiện xử lý đơn giao thất bại và hoàn hàng.
+- Tích hợp gửi thông báo tự động giữa các service.
+- Bổ sung Rate Limiting và xác thực JWT tại Gateway.
+- Thêm Maven Wrapper cho các service còn thiếu.
+
+---
+
+**G16-Mart — Microservices-based E-commerce Application.**
