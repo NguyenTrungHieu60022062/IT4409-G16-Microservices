@@ -1,4 +1,4 @@
--- Sprylo - Payment Service
+-- G16-Mart - Payment Service
 -- Database: payment_db
 -- PostgreSQL 13+
 -- Run this file while connected to payment_db.

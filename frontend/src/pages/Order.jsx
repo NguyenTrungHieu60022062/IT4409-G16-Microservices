@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, orderApi } from "../api/authClient.js";
 
 const STATUS_LABELS = {
@@ -82,7 +82,7 @@ export default function Order() {
   );
 
   useEffect(() => {
-    document.title = "Đơn hàng | Sprylo";
+    document.title = "Đơn hàng | G16-Mart";
     let cancelled = false;
     authApi
       .me()
@@ -254,7 +254,7 @@ export default function Order() {
   }
 
   return (
-    <SpryloShell>
+    <G16MartShell>
       <section className="page-head">
         <div className="container">
           <div className="crumbs">
@@ -499,14 +499,18 @@ export default function Order() {
             </p>
 
             <h3>Lịch sử</h3>
-            <ul>
+            <div className="shipping-timeline">
               {detail.history.map((event, index) => (
-                <li key={index}>
-                  {date(event.createdAt)} — {STATUS_LABELS[event.toStatus] || event.toStatus}
-                  {event.note ? ` (${event.note})` : ""}
-                </li>
+                <div key={index} className={`timeline-item ${index === detail.history.length - 1 ? "active" : "completed"}`}>
+                  <span className="timeline-dot">{index === detail.history.length - 1 ? "•" : "✓"}</span>
+                  <div>
+                    <strong>{STATUS_LABELS[event.toStatus] || event.toStatus}</strong>
+                    <small>{date(event.createdAt)}</small>
+                    {event.note && <p>{event.note}</p>}
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           </section>
         )}
 
@@ -583,6 +587,6 @@ export default function Order() {
           )}
         </section>
       </div>
-    </SpryloShell>
+    </G16MartShell>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, describeUserAgent, evaluatePassword, userApi } from "../api/authClient.js";
 
 const EMPTY_ADDRESS = {
@@ -91,7 +91,7 @@ export default function Account() {
   const [revokingSessionId, setRevokingSessionId] = useState(null);
 
   useEffect(() => {
-    document.title = "Tài khoản | Sprylo";
+    document.title = "Tài khoản | G16-Mart";
   }, []);
 
   const loadAccountData = useCallback(async () => {
@@ -475,7 +475,7 @@ export default function Account() {
   const lockDefaultCheckbox = addresses.length === 0 || editingCurrentDefault;
 
   return (
-    <SpryloShell currentAccountPage>
+    <G16MartShell currentAccountPage>
       <section className="page-head">
         <div className="container">
           <div className="crumbs">
@@ -518,7 +518,7 @@ export default function Account() {
                 </div>
                 <div>
                   <div className="name" id="side-name">
-                    {savedProfile.fullName || "Thành viên Sprylo"}
+                    {savedProfile.fullName || "Thành viên G16-Mart"}
                   </div>
                   <div className="email" id="side-email">
                     {me.email}
@@ -1071,6 +1071,6 @@ export default function Account() {
           </div>
         </form>
       </dialog>
-    </SpryloShell>
+    </G16MartShell>
   );
 }

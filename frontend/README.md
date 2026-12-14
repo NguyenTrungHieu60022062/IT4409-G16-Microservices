@@ -1,5 +1,5 @@
 
-# Sprylo Frontend – React + Vite
+# G16-Mart Frontend – React + Vite
 
 Frontend prototype được chuyển từ các file HTML ban đầu sang React Single Page Application (SPA).
 
