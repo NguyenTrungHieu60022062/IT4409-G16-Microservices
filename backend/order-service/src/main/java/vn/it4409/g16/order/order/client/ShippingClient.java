@@ -28,7 +28,7 @@ public class ShippingClient {
         this.restClient = builder.baseUrl(properties.shippingServiceUrl()).build();
         this.internalToken = properties.internalServiceToken();
         this.carrier = properties.shippingCarrier() == null || properties.shippingCarrier().isBlank()
-                ? "Sprylo Express"
+                ? "G16-Mart Express"
                 : properties.shippingCarrier().trim();
     }
 

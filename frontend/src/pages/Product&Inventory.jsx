@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, cartApi, productApi } from "../api/authClient.js";
+import { thumbColor } from "../utils/thumb.js";
 
 const money = (v) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v || 0);
 const EMPTY_PRODUCT = { categoryId: "", name: "", sku: "", price: "", originalPrice: "", description: "" };
@@ -28,7 +29,7 @@ export default function ProductInventory() {
 
   const admin = me?.role === "ADMIN";
 
-  useEffect(() => { document.title = "Sản phẩm & tồn kho | Sprylo"; }, []);
+  useEffect(() => { document.title = "Sản phẩm & tồn kho | G16-Mart"; }, []);
   useEffect(() => { setSearchText(keyword); }, [keyword]);
 
   useEffect(() => {
@@ -114,23 +115,38 @@ export default function ProductInventory() {
 
   const totalPages = data.totalPages || Math.ceil((data.total || 0) / (data.size || 12));
 
-  return <SpryloShell>
+  return <G16MartShell>
     <section className="page-head"><div className="container">
-      <div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Sản phẩm</span></div>
-      <h1>Sản phẩm &amp; tồn kho</h1>
-      <p>{admin ? "Quản lý danh mục, sản phẩm và tồn kho." : "Duyệt sản phẩm và thêm vào giỏ hàng."}</p>
+      <div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Cửa hàng</span></div>
+      <h1>{admin ? "Sản phẩm & tồn kho" : <>Cửa hàng <span className="nowrap">G16-Mart</span></>}</h1>
+      <p>{admin ? "Quản lý danh mục, sản phẩm và tồn kho." : "Đồ công nghệ chính hãng, giá tốt, giao nhanh tận nhà."}</p>
     </div></section>
     <div className="container">
       {error && <div className="alert alert--error" role="alert">{error}</div>}
       {message && <div className="alert alert--success" role="status">{message} <Link to="/cart">Xem giỏ hàng</Link></div>}
 
-      {admin && <section className="panel"><div className="panel-head"><div><h2>Thêm danh mục</h2></div></div>
+      {!admin && <section className="shop-hero">
+        <div>
+          <span className="eyebrow">G16-Mart · Ưu đãi tháng 12</span>
+          <h2>Công nghệ chính hãng cho mọi nhu cầu</h2>
+          <p>Laptop, tai nghe, đồng hồ thông minh và phụ kiện. Đặt hàng trong vài bước, theo dõi đơn đến tận tay.</p>
+        </div>
+        <div className="perks">
+          <div><strong>Miễn phí</strong>giao từ 500.000₫</div>
+          <div><strong>30 ngày</strong>đổi trả dễ dàng</div>
+        </div>
+      </section>}
+
+      {admin && <details className="panel">
+        <summary>Thêm danh mục / sản phẩm</summary>
+        <h3>Danh mục mới</h3>
         <form onSubmit={createCategory}><div className="field-row">
           <div className="field"><label htmlFor="cat-name">Tên danh mục</label><input id="cat-name" required maxLength={120} value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} /></div>
           <div className="field"><label htmlFor="cat-desc">Mô tả</label><input id="cat-desc" maxLength={1000} value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} /></div>
-        </div><button className="btn btn--indigo" disabled={busy}>Tạo danh mục</button></form></section>}
+        </div><button className="btn btn--ghost" disabled={busy}>Tạo danh mục</button></form>
 
-      {admin && <section className="panel"><div className="panel-head"><div><h2>Thêm sản phẩm</h2><p>Tồn kho ban đầu là 0, dùng “Điều chỉnh kho” để nhập hàng.</p></div></div>
+        <h3>Sản phẩm mới</h3>
+        <p className="muted">Tồn kho ban đầu là 0, dùng “Điều chỉnh kho” trên thẻ sản phẩm để nhập hàng.</p>
         <form onSubmit={createProduct}>
           <div className="field-row">
             <div className="field"><label htmlFor="p-cat">Danh mục</label><select id="p-cat" required value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">— Chọn —</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
@@ -143,37 +159,50 @@ export default function ProductInventory() {
             <div className="field"><label htmlFor="p-desc">Mô tả</label><input id="p-desc" maxLength={5000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
           </div>
           <button className="btn btn--indigo" disabled={busy}>{busy ? "Đang tạo…" : "Tạo sản phẩm"}</button>
-        </form></section>}
-
-      <section className="panel">
-        <div className="panel-head"><div><h2>Danh sách sản phẩm</h2><p>{data.total || 0} sản phẩm</p></div><button type="button" className="btn btn--ghost" onClick={load} disabled={loading}>Tải lại</button></div>
-        <form onSubmit={(e) => { e.preventDefault(); updateParams({ q: searchText.trim() }); }}>
-          <div className="field-row">
-            <div className="field"><label htmlFor="f-q">Tìm kiếm</label><input id="f-q" value={searchText} onChange={(e) => setSearchText(e.target.value)} maxLength={100} /></div>
-            <div className="field"><label htmlFor="f-cat">Danh mục</label><select id="f-cat" value={categoryId} onChange={(e) => updateParams({ category: e.target.value })}><option value="">Tất cả</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-            <div className="field"><label htmlFor="f-sort">Sắp xếp</label><select id="f-sort" value={sort} onChange={(e) => updateParams({ sort: e.target.value })}>
-              <option value="createdAt:desc">Mới nhất</option><option value="price:asc">Giá tăng dần</option><option value="price:desc">Giá giảm dần</option><option value="name:asc">Tên A–Z</option></select></div>
-          </div>
-          <button className="btn btn--ghost">Tìm</button>
         </form>
-        {loading ? <p role="status">Đang tải…</p> : <div style={{ overflowX: "auto" }}>
-          <table><thead><tr><th>Sản phẩm</th><th>SKU</th><th>Danh mục</th><th>Giá</th><th>Còn hàng</th><th>Thao tác</th></tr></thead>
-            <tbody>{(data.items || []).map((p) => { const s = stock[p.id]; const inStock = s ? s.inStock : null; return <tr key={p.id}>
-              <td>{p.name}</td><td>{p.sku}</td><td>{p.categoryName}</td>
-              <td className="price">{money(p.price)}{p.originalPrice && Number(p.originalPrice) > Number(p.price) && <><br /><s>{money(p.originalPrice)}</s></>}</td>
-              <td>{s ? (inStock ? `${s.availableQuantity}` : "Hết hàng") : "—"}</td>
-              <td><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button className="btn btn--ghost btn--sm" disabled={inStock === false} onClick={() => addToCart(p)}>Thêm vào giỏ</button>
-                {admin && <><button className="btn btn--ghost btn--sm" onClick={() => adjust(p)}>Điều chỉnh kho</button><button className="btn btn--ghost btn--sm" onClick={() => archive(p)}>Lưu trữ</button></>}
-              </div></td></tr>; })}</tbody></table>
-          {(data.items || []).length === 0 && <p>Không có sản phẩm phù hợp.</p>}
+      </details>}
+
+      <section>
+        <form className="shop-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); updateParams({ q: searchText.trim() }); }}>
+          <div className="search-box">
+            <input id="f-q" aria-label="Tìm kiếm sản phẩm" placeholder="Tìm theo tên sản phẩm…" value={searchText} onChange={(e) => setSearchText(e.target.value)} maxLength={100} />
+            <button className="btn btn--ink">Tìm</button>
+          </div>
+          <select id="f-sort" aria-label="Sắp xếp" value={sort} onChange={(e) => updateParams({ sort: e.target.value })}>
+            <option value="createdAt:desc">Mới nhất</option><option value="price:asc">Giá tăng dần</option><option value="price:desc">Giá giảm dần</option><option value="name:asc">Tên A–Z</option></select>
+          <span className="muted">{data.total || 0} sản phẩm</span>
+        </form>
+        {categories.length > 0 && <div className="chips" role="group" aria-label="Danh mục">
+          <button type="button" className={`chip${categoryId ? "" : " is-active"}`} aria-pressed={!categoryId} onClick={() => updateParams({ category: "" })}>Tất cả</button>
+          {categories.map((c) => <button type="button" key={c.id} className={`chip${categoryId === c.id ? " is-active" : ""}`} aria-pressed={categoryId === c.id} onClick={() => updateParams({ category: c.id })}>{c.name}</button>)}
         </div>}
-        {totalPages > 1 && <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+
+        {loading ? <p role="status" className="muted">Đang tải sản phẩm…</p>
+          : (data.items || []).length === 0 ? <div className="panel empty"><div className="empty-icon">⌕</div><h3>Không có sản phẩm phù hợp</h3><p>Thử từ khoá khác hoặc chọn danh mục khác.</p></div>
+          : <div className="products products--shop">{(data.items || []).map((p) => {
+            const s = stock[p.id]; const inStock = s ? s.inStock : null;
+            const discount = p.originalPrice && Number(p.originalPrice) > Number(p.price) ? Math.round((1 - Number(p.price) / Number(p.originalPrice)) * 100) : 0;
+            return <article className="product-card" key={p.id}>
+              <div className="thumb" style={{ background: thumbColor(p.categoryName || p.name) }} aria-hidden="true">
+                {discount > 0 && <span className="badge badge--sale">-{discount}%</span>}
+                {(p.name || "?").trim()[0].toUpperCase()}
+              </div>
+              <span className="cat">{p.categoryName}</span>
+              <h3 className="name">{p.name}</h3>
+              {p.description && <p className="desc">{p.description}</p>}
+              <div className="price"><span className="now">{money(p.price)}</span>{discount > 0 && <span className="was">{money(p.originalPrice)}</span>}</div>
+              <span className={`stock${inStock === false ? " is-out" : ""}`}><span className="dot" />{s ? (inStock ? `Còn ${s.availableQuantity} sản phẩm` : "Hết hàng") : `SKU ${p.sku}`}</span>
+              <div className="card-actions">
+                <button className="btn" disabled={inStock === false} onClick={() => addToCart(p)}>{inStock === false ? "Tạm hết hàng" : "Thêm vào giỏ"}</button>
+                {admin && <div className="admin-actions"><button className="btn" onClick={() => adjust(p)}>Điều chỉnh kho</button><button className="btn" onClick={() => archive(p)}>Lưu trữ</button></div>}
+              </div>
+            </article>; })}</div>}
+        {totalPages > 1 && <div className="pager">
           <button className="btn btn--ghost btn--sm" disabled={page <= 0} onClick={() => updateParams({ page: page - 1 })}>‹ Trước</button>
           <span>Trang {page + 1} / {totalPages}</span>
           <button className="btn btn--ghost btn--sm" disabled={page + 1 >= totalPages} onClick={() => updateParams({ page: page + 1 })}>Sau ›</button>
         </div>}
       </section>
     </div>
-  </SpryloShell>;
+  </G16MartShell>;
 }

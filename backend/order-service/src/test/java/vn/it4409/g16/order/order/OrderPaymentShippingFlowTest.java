@@ -63,7 +63,7 @@ class OrderPaymentShippingFlowTest {
         shipping = mock(ShippingClient.class);
         OrderProperties props = new OrderProperties(
                 "http://auth/jwks", "iss", "aud", List.of("http://localhost:5173"),
-                "http://product", "http://cart", "http://payment", "http://shipping", "Sprylo Express",
+                "http://product", "http://cart", "http://payment", "http://shipping", "G16-Mart Express",
                 "token", new BigDecimal("30000"), new BigDecimal("500000"));
         service = new OrderService(orders, products, mock(CartClient.class), payments, shipping, props,
                 mock(PlatformTransactionManager.class));

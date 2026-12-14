@@ -1,4 +1,4 @@
-# IT4409-G16 — Sprylo Microservices
+# IT4409-G16 — G16-Mart Microservices
 
 Ứng dụng mua sắm full-stack với backend microservices (Spring Boot 3.5 / Java 21), mỗi service có PostgreSQL riêng (database-per-service) và một SPA React + Vite.
 

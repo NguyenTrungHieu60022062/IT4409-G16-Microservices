@@ -1,6 +1,6 @@
 
 -- =====================================================
--- SPRYLO - CART DATABASE
+-- G16-MART - CART DATABASE
 -- Database: cart_db
 -- Service: Cart Service
 -- PostgreSQL 17

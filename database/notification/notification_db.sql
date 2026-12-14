@@ -1,4 +1,4 @@
--- Sprylo - Notification Service
+-- G16-Mart - Notification Service
 -- Database: notification_db
 -- PostgreSQL 13+
 -- Run this file while connected to notification_db.

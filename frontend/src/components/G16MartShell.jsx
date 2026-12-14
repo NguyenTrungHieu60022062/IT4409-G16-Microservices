@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   authApi,
   ensureAuthUser,
@@ -8,10 +8,11 @@ import {
   isSessionChecked,
   subscribeAuth,
 } from "../api/authClient.js";
-import "../styles/sprylo.css";
+import "../styles/g16mart.css";
 import "../styles/auth.css";
+import "../styles/pages.css";
 
-export default function SpryloShell({ children, currentAccountPage = false }) {
+export default function G16MartShell({ children, currentAccountPage = false }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentUser, setCurrentUser] = useState(() => getCachedUser());
@@ -46,7 +47,7 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
   }
 
   return (
-    <div className="sprylo">
+    <div className="g16mart">
       <a className="skip-link" href="#main">Bỏ qua tới nội dung</a>
 
       <div className="utility">
@@ -79,7 +80,7 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
       <header className="site-header">
         <div className="container">
           <Link to="/products" className="brand">
-            <span className="brand-mark">S</span> Sprylo
+            <span className="brand-mark">G</span> G16-Mart
           </Link>
 
           <form className="search" role="search" onSubmit={handleSearch}>
@@ -166,14 +167,14 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
             Tất cả danh mục
           </Link>
           <div className="main-nav">
-            <Link to="/products">Cửa hàng</Link>
-            <Link to="/shipping">Tra cứu vận đơn</Link>
+            <NavLink to="/products">Cửa hàng</NavLink>
+            <NavLink to="/shipping">Tra cứu vận đơn</NavLink>
             {currentUser && (
               <>
-                <Link to="/cart">Giỏ hàng</Link>
-                <Link to="/orders">Đơn hàng</Link>
-                <Link to="/payments">Thanh toán</Link>
-                <Link to="/notifications">Thông báo</Link>
+                <NavLink to="/cart">Giỏ hàng</NavLink>
+                <NavLink to="/orders">Đơn hàng</NavLink>
+                <NavLink to="/payments">Thanh toán</NavLink>
+                <NavLink to="/notifications">Thông báo</NavLink>
               </>
             )}
           </div>
@@ -190,7 +191,7 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
       >
         <div className="drawer-head">
           <Link to="/products" className="brand" onClick={() => setDrawerOpen(false)}>
-            <span className="brand-mark">S</span> Sprylo
+            <span className="brand-mark">G</span> G16-Mart
           </Link>
           <button type="button" className="drawer-close" onClick={() => setDrawerOpen(false)}>
             Đóng ✕
@@ -224,7 +225,7 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
           <div className="footer-grid">
             <div className="footer-brand">
               <div className="mark">
-                <span className="brand-mark">S</span> Sprylo
+                <span className="brand-mark">G</span> G16-Mart
               </div>
               <p>Đồ công nghệ chính hãng — giao nhanh, hỗ trợ tận tâm.</p>
             </div>
@@ -264,7 +265,7 @@ export default function SpryloShell({ children, currentAccountPage = false }) {
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 Sprylo · IT4409 — Nhóm 16</span>
+            <span>© 2026 G16-Mart · IT4409 — Nhóm 16</span>
             <span>Microservices · Spring Boot</span>
           </div>
         </div>

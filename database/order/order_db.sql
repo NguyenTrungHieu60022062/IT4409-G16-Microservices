@@ -1,5 +1,5 @@
 -- =====================================================
--- SPRYLO - ORDER DATABASE
+-- G16-MART - ORDER DATABASE
 -- Database: order_db
 -- Service: Order Service
 -- PostgreSQL 17

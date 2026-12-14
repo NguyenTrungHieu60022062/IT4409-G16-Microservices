@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, getAccessToken, refreshSession } from "../api/authClient.js";
 
 function resolveSafeRedirect(rawNext) {
@@ -33,7 +33,7 @@ export default function Login() {
   );
 
   useEffect(() => {
-    document.title = "Đăng nhập | Sprylo";
+    document.title = "Đăng nhập | G16-Mart";
   }, []);
 
   // Nếu đã có phiên đăng nhập hợp lệ thì chuyển thẳng sang trang đích
@@ -104,13 +104,13 @@ export default function Login() {
   }
 
   return (
-    <SpryloShell>
+    <G16MartShell>
       <section className="auth-section">
         <div className="container">
           <div className="auth-shell">
             <aside className="auth-aside">
               <div>
-                <span className="eyebrow">TÀI KHOẢN SPRYLO</span>
+                <span className="eyebrow">TÀI KHOẢN G16-MART</span>
                 <h2>Chào mừng bạn quay lại.</h2>
                 <p>
                   Đăng nhập để theo dõi đơn hàng, lưu địa chỉ giao hàng và thanh toán chỉ với vài cú nhấp.
@@ -242,12 +242,12 @@ export default function Login() {
               </form>
 
               <p className="secure-note">
-                Không chia sẻ mật khẩu với bất kỳ ai. Sprylo không bao giờ hỏi mật khẩu qua email hay điện thoại.
+                Không chia sẻ mật khẩu với bất kỳ ai. G16-Mart không bao giờ hỏi mật khẩu qua email hay điện thoại.
               </p>
             </div>
           </div>
         </div>
       </section>
-    </SpryloShell>
+    </G16MartShell>
   );
 }
