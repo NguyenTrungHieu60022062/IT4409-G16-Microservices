@@ -16,7 +16,7 @@
 | `order-service` | 8088 | `order_db` | Đặt hàng từ giỏ/tay, giữ hàng, tự hết hạn đơn PENDING |
 | `frontend` | 5173 | — | React SPA (nginx khi chạy bằng Docker) |
 
-Các service xác thực access token qua JWKS của auth-service (`iss=g16-auth-service`, `aud=g16-api`, chỉ RS256). Order-service gọi product-service bằng token nội bộ (`X-Internal-Service-Token`) và gọi cart-service bằng chính token của người dùng.
+Các service xác thực access token qua JWKS của auth-service (`iss=g16-auth-service`, `aud=g16-api`, chỉ RS256). Order-service gọi product, payment và shipping-service bằng token nội bộ (`X-Internal-Service-Token`) và gọi cart-service bằng chính token của người dùng: đặt đơn tự tạo giao dịch thanh toán, xác nhận đơn tự tạo vận đơn (xem `backend/README-order.md`).
 
 ## Chạy toàn bộ hệ thống
 
@@ -53,7 +53,7 @@ Frontend gọi các service theo `VITE_*_API_URL` (xem `frontend/.env.example`).
 
 ## Kiểm thử và CI
 
-`mvn verify` trong từng service; GitHub Actions (`.github/workflows/ci.yml`) build & test cả 8 service, build frontend và kiểm tra cú pháp `docker-compose.yml`. Hiện auth, user, product, cart, order có test; payment, shipping, notification chưa có (xem “Việc còn lại”).
+`mvn verify` trong từng service; GitHub Actions (`.github/workflows/ci.yml`) build & test cả 8 service, build frontend và kiểm tra cú pháp `docker-compose.yml`. Hiện auth, user, product, cart, order có test; payment và shipping mới có test cho API nội bộ; notification chưa có (xem “Việc còn lại”).
 
 ## Tài liệu
 
@@ -65,7 +65,7 @@ Frontend gọi các service theo `VITE_*_API_URL` (xem `frontend/.env.example`).
 
 ## Việc còn lại
 
-- Thêm test (và dependency `spring-boot-starter-test`) cho payment, shipping, notification; tách logic SQL trong controller của 3 service này thành service/repository.
+- Thêm test cho notification và cho API công khai/admin của payment, shipping; tách logic SQL trong controller của 3 service này thành service/repository.
 - Thêm API Gateway để chỉ gateway lộ ra ngoài, rồi bỏ publish port từng service.
-- Order chưa tự gọi payment/shipping; hiện admin tạo giao dịch và vận đơn thủ công.
+- Đồng bộ ngược từ payment/shipping về order: đơn chưa tự chuyển `SHIPPING`/`COMPLETED` khi vận đơn đổi trạng thái, và đơn trả trước chưa tự xác nhận khi giao dịch `SUCCESS` (cần webhook hoặc sự kiện).
 - Thêm Maven wrapper (`mvn wrapper:wrapper`) cho order, payment, shipping, notification.

@@ -21,8 +21,15 @@ const STATUS_CLASS = {
   EXPIRED: "failed",
 };
 
+const PAYMENT_LABELS = {
+  COD: "Thanh toán khi nhận hàng (COD)",
+  BANK_TRANSFER: "Chuyển khoản ngân hàng",
+  E_WALLET: "Ví điện tử",
+  BANK_CARD: "Thẻ ngân hàng",
+};
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const EMPTY_FORM = { receiverName: "", receiverPhone: "", shippingAddress: "", note: "" };
+const EMPTY_FORM = { receiverName: "", receiverPhone: "", shippingAddress: "", note: "", paymentMethod: "COD" };
 
 const money = (value) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value || 0);
@@ -143,6 +150,7 @@ export default function Order() {
           receiverPhone: form.receiverPhone.replace(/[\s.-]/g, ""),
           shippingAddress: form.shippingAddress.trim(),
           note: form.note.trim(),
+          paymentMethod: form.paymentMethod,
           items,
         },
         idempotencyKey.current
@@ -152,7 +160,9 @@ export default function Order() {
       setRows([{ productId: "", quantity: 1 }]);
       setMessage(
         `Đã tạo đơn ${created.orderCode}. Hàng được giữ đến ${date(created.reservationExpiresAt)}; ` +
-          "đơn sẽ tự hết hạn nếu chưa được xác nhận."
+          (created.paymentMethod === "COD"
+            ? "đơn sẽ tự hết hạn nếu chưa được xác nhận."
+            : "cần thanh toán trước khi đơn được xác nhận, nếu không đơn sẽ tự hết hạn.")
       );
       await load();
     } catch (err) {
@@ -331,6 +341,21 @@ export default function Order() {
             </div>
 
             <div className="field">
+              <label htmlFor="order-payment">Phương thức thanh toán</label>
+              <select
+                id="order-payment"
+                value={form.paymentMethod}
+                onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
+              >
+                {Object.entries(PAYMENT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
               <label htmlFor="order-source">Sản phẩm trong đơn</label>
               <select id="order-source" value={source} onChange={(e) => setSource(e.target.value)}>
                 <option value="manual">Nhập mã sản phẩm</option>
@@ -425,6 +450,14 @@ export default function Order() {
                 <>
                   <br />
                   Ghi chú: {detail.note}
+                </>
+              )}
+              <br />
+              Thanh toán: {PAYMENT_LABELS[detail.paymentMethod] || detail.paymentMethod || "—"}
+              {detail.trackingCode && (
+                <>
+                  <br />
+                  Mã vận đơn: <strong>{detail.trackingCode}</strong> (tra cứu ở trang Vận chuyển)
                 </>
               )}
               {detail.cancelReason && (

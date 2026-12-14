@@ -165,6 +165,8 @@ services:
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
       AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
     depends_on:
       postgres-payment:
         condition: service_healthy
@@ -207,6 +209,8 @@ services:
       DB_PASSWORD: ${SHIPPING_DB_PASSWORD}
       AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
     depends_on:
       postgres-shipping:
         condition: service_healthy
@@ -345,7 +349,9 @@ services:
       ORDER_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
       PRODUCT_SERVICE_URL: http://product-service:8086
       CART_SERVICE_URL: ${CART_SERVICE_URL:-http://cart-service:8087}
-      # Cùng giá trị với token product-service dùng để chấp nhận lời gọi /internal/**
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      SHIPPING_SERVICE_URL: http://shipping-service:8085
+      # Cùng giá trị với token product/payment/shipping-service dùng để chấp nhận lời gọi /internal/**
       ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
       ORDER_SHIPPING_FEE: ${ORDER_SHIPPING_FEE:-30000}
       ORDER_FREE_SHIPPING_THRESHOLD: ${ORDER_FREE_SHIPPING_THRESHOLD:-500000}
@@ -357,6 +363,10 @@ services:
       product-service:
         condition: service_healthy
       cart-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      shipping-service:
         condition: service_healthy
     networks: [backend]
     ports: ["127.0.0.1:8088:8088"]

@@ -20,3 +20,5 @@ shipping:
   issuer: ${AUTH_ISSUER:g16-auth-service}
   audience: ${AUTH_AUDIENCE:g16-api}
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+  # Token nội bộ order-service gửi qua header X-Internal-Service-Token (cùng giá trị ORDER_SERVICE_TOKEN)
+  internal-service-token: ${ORDER_SERVICE_TOKEN:}
