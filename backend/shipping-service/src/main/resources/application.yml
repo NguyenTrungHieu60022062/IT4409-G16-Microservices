@@ -1,5 +1,8 @@
 spring:
   application.name: shipping-service
+  http.client:
+    connect-timeout: 2s
+    read-timeout: 5s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/shipping}
     username: ${DB_USER:shipping}
@@ -22,3 +25,5 @@ shipping:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
   # Token nội bộ order-service gửi qua header X-Internal-Service-Token (cùng giá trị ORDER_SERVICE_TOKEN)
   internal-service-token: ${ORDER_SERVICE_TOKEN:}
+  # order-service nhận trạng thái vận đơn (đơn tự chuyển SHIPPING/COMPLETED). Bỏ trống = không báo.
+  order-service-url: ${ORDER_SERVICE_URL:http://localhost:8088}

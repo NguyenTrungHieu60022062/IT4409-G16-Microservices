@@ -110,4 +110,25 @@ class PaymentShippingClientTest {
         assertEquals("SP-XYZ", view.trackingCode());
         server.verify();
     }
+
+    @Test
+    void findShipmentReadsLatestShipmentOrEmptyWhenMissing() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ShippingClient client = new ShippingClient(builder, PROPS);
+        UUID orderId = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
+
+        server.expect(requestTo("http://shipping/internal/shipments/orders/" + orderId))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Internal-Service-Token", "secret-token"))
+                .andRespond(withSuccess("{\"id\":\"" + UUID.randomUUID() + "\",\"trackingCode\":\"SP-1\",\"orderId\":\""
+                        + orderId + "\",\"status\":\"DELIVERED\",\"carrier\":\"x\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://shipping/internal/shipments/orders/" + missing))
+                .andRespond(withResourceNotFound());
+
+        assertEquals("DELIVERED", client.findShipment(orderId).orElseThrow().status());
+        assertTrue(client.findShipment(missing).isEmpty());
+        server.verify();
+    }
 }

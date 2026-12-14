@@ -16,6 +16,9 @@ spring:
 
 server:
   port: ${PORT:8081}
+  # Sau API Gateway: lấy IP thật của client từ X-Forwarded-For (chỉ tin proxy trong mạng nội bộ),
+  # để rate limit đăng nhập/đăng ký và audit log không gộp mọi người vào IP của gateway.
+  forward-headers-strategy: native
   error:
     include-message: never        # không lộ thông điệp exception / stack trace ra client
     include-stacktrace: never
