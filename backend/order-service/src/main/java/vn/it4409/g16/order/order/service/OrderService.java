@@ -27,16 +27,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.it4409.g16.order.config.OrderProperties;
 import vn.it4409.g16.order.order.client.CartClient;
 import vn.it4409.g16.order.order.client.CartClient.CartLine;
+import vn.it4409.g16.order.order.client.PaymentClient;
+import vn.it4409.g16.order.order.client.PaymentClient.PaymentView;
 import vn.it4409.g16.order.order.client.ProductClient;
 import vn.it4409.g16.order.order.client.ProductClient.ProductSummary;
 import vn.it4409.g16.order.order.client.ProductClient.ReservationResult;
 import vn.it4409.g16.order.order.client.ProductServiceException;
+import vn.it4409.g16.order.order.client.ShippingClient;
+import vn.it4409.g16.order.order.client.ShippingClient.ShipmentView;
 import vn.it4409.g16.order.order.dto.OrderDtos.CreateOrderRequest;
 import vn.it4409.g16.order.order.dto.OrderDtos.OrderItemRequest;
 import vn.it4409.g16.order.order.dto.OrderDtos.OrderResponse;
 import vn.it4409.g16.order.order.dto.OrderDtos.OrderSummaryResponse;
 import vn.it4409.g16.order.order.entity.CustomerOrder;
 import vn.it4409.g16.order.order.entity.OrderStatus;
+import vn.it4409.g16.order.order.entity.PaymentMethod;
 import vn.it4409.g16.order.order.repository.OrderRepository;
 import vn.it4409.g16.order.web.ApiException;
 
@@ -44,7 +49,11 @@ import vn.it4409.g16.order.web.ApiException;
  * Luồng đặt hàng:
  * 1. Lấy giá + tồn kho từ Product Service (không tin giá từ client).
  * 2. Giữ hàng (reservation, hết hạn sau TTL của Product Service) -> nếu lỗi thì KHÔNG lưu đơn.
- * 3. Lưu đơn PENDING. Admin xác nhận -> confirm reservation (trừ kho thật); hủy/hết hạn -> release.
+ * 3. Lưu đơn PENDING rồi tạo giao dịch PENDING ở Payment Service (lỗi chỉ ghi log, tạo lại khi xác nhận).
+ * 4. Admin xác nhận -> bắt buộc có giao dịch (đơn trả trước phải SUCCESS) -> confirm reservation
+ *    (trừ kho thật) -> tạo vận đơn ở Shipping Service.
+ * 5. SHIPPING bắt buộc có vận đơn; COMPLETED với COD -> ghi nhận đã thu tiền.
+ * 6. Hủy/hết hạn -> release reservation và hủy giao dịch (đã thu tiền thì tạo yêu cầu hoàn tiền).
  */
 @Service
 public class OrderService {
@@ -63,6 +72,8 @@ public class OrderService {
     private final OrderRepository orders;
     private final ProductClient products;
     private final CartClient carts;
+    private final PaymentClient payments;
+    private final ShippingClient shipping;
     private final OrderProperties properties;
     private final TransactionTemplate tx;
 
@@ -70,12 +81,16 @@ public class OrderService {
             OrderRepository orders,
             ProductClient products,
             CartClient carts,
+            PaymentClient payments,
+            ShippingClient shipping,
             OrderProperties properties,
             PlatformTransactionManager transactionManager
     ) {
         this.orders = orders;
         this.products = products;
         this.carts = carts;
+        this.payments = payments;
+        this.shipping = shipping;
         this.properties = properties;
         this.tx = new TransactionTemplate(transactionManager);
     }
@@ -140,6 +155,7 @@ public class OrderService {
                 request.shippingAddress().trim(),
                 blankToNull(request.note()),
                 key);
+        order.choosePaymentMethod(request.paymentMethod());
 
         for (Map.Entry<UUID, Integer> line : quantities.entrySet()) {
             ProductSummary product = catalog.get(line.getKey());
@@ -179,7 +195,30 @@ public class OrderService {
         if (fromCart) {
             carts.clear(bearerToken);
         }
-        return response;
+        return createPaymentQuietly(order, response);
+    }
+
+    /** Đơn đã lưu thành công; lỗi Payment Service không làm hỏng đơn vì sẽ tạo lại khi xác nhận. */
+    private OrderResponse createPaymentQuietly(CustomerOrder order, OrderResponse saved) {
+        PaymentView payment;
+        try {
+            payment = payments.ensurePayment(
+                    order.getId(), order.getUserId(), order.getTotalAmount(), order.getPaymentMethod());
+        } catch (RuntimeException e) {
+            log.warn("Chưa tạo được giao dịch cho đơn {}: {}", order.getOrderCode(), e.getMessage());
+            return saved;
+        }
+        try {
+            return tx.execute(status -> orders.findById(order.getId())
+                    .map(o -> {
+                        o.attachPayment(payment.id());
+                        return OrderResponse.from(o);
+                    })
+                    .orElse(saved));
+        } catch (RuntimeException e) {
+            log.warn("Không lưu được paymentId cho đơn {}: {}", order.getOrderCode(), e.getMessage());
+            return saved;
+        }
     }
 
     // ------------------------------------------------------------------ đọc
@@ -238,8 +277,18 @@ public class OrderService {
         switch (target) {
             case CONFIRMED -> confirmLocked(order, actorId, reason);
             case CANCELLED -> cancelLocked(order, actorId, reasonOrDefault(reason, "Quản trị viên hủy đơn"));
-            case SHIPPING -> order.transitionTo(OrderStatus.SHIPPING, actorId, reasonOrDefault(reason, "Bắt đầu giao hàng"));
-            case COMPLETED -> order.transitionTo(OrderStatus.COMPLETED, actorId, reasonOrDefault(reason, "Hoàn tất đơn hàng"));
+            case SHIPPING -> {
+                requireTransition(order, OrderStatus.SHIPPING);
+                ensureShipment(order);
+                order.transitionTo(OrderStatus.SHIPPING, actorId, reasonOrDefault(reason, "Bắt đầu giao hàng"));
+            }
+            case COMPLETED -> {
+                requireTransition(order, OrderStatus.COMPLETED);
+                if (order.getPaymentMethod() == PaymentMethod.COD) {
+                    payments.completePayment(order.getId(), "Thu tiền khi giao hàng - đơn " + order.getOrderCode());
+                }
+                order.transitionTo(OrderStatus.COMPLETED, actorId, reasonOrDefault(reason, "Hoàn tất đơn hàng"));
+            }
             case PENDING, EXPIRED -> throw ApiException.of(
                     HttpStatus.CONFLICT,
                     "INVALID_ORDER_TRANSITION",
@@ -249,23 +298,61 @@ public class OrderService {
     }
 
     private void confirmLocked(CustomerOrder order, UUID actorId, String reason) {
-        if (!order.getStatus().canTransitionTo(OrderStatus.CONFIRMED)) {
-            throw ApiException.of(HttpStatus.CONFLICT, "INVALID_ORDER_TRANSITION",
-                    "Không thể chuyển đơn từ " + order.getStatus() + " sang CONFIRMED.");
+        requireTransition(order, OrderStatus.CONFIRMED);
+
+        // Bắt buộc có giao dịch trước khi trừ kho; đơn trả trước phải thanh toán xong.
+        PaymentView payment = payments.ensurePayment(
+                order.getId(), order.getUserId(), order.getTotalAmount(), order.getPaymentMethod());
+        order.attachPayment(payment.id());
+        if (order.getPaymentMethod() != PaymentMethod.COD && !payment.isPaid()) {
+            throw ApiException.conflict("PAYMENT_NOT_COMPLETED",
+                    "Đơn thanh toán trước (" + order.getPaymentMethod() + ") chưa được thanh toán.");
         }
+
         try {
             products.confirmReservation(order.getReservationId());
         } catch (ProductServiceException e) {
             if ("RESERVATION_EXPIRED".equals(e.code())) {
                 releaseQuietly(order.getReservationId());
                 order.transitionTo(OrderStatus.EXPIRED, null, "Hết thời gian giữ hàng");
+                cancelPaymentQuietly(order, "Đơn hết thời gian giữ hàng");
                 throw ApiException.conflict("ORDER_EXPIRED",
                         "Đơn đã quá thời gian giữ hàng nên đã chuyển sang hết hạn.");
             }
             throw ApiException.conflict("RESERVATION_CONFIRM_FAILED",
                     "Không xác nhận được tồn kho cho đơn này.");
         }
+        // Kho đã trừ thật nên lỗi vận đơn không chặn xác nhận; sẽ tạo lại khi chuyển SHIPPING.
+        try {
+            ensureShipment(order);
+        } catch (RuntimeException e) {
+            log.warn("Chưa tạo được vận đơn cho đơn {}: {}", order.getOrderCode(), e.getMessage());
+        }
         order.transitionTo(OrderStatus.CONFIRMED, actorId, reasonOrDefault(reason, "Xác nhận đơn hàng"));
+    }
+
+    private void ensureShipment(CustomerOrder order) {
+        if (order.getShipmentId() != null) {
+            return;
+        }
+        ShipmentView shipment = shipping.ensureShipment(order);
+        order.attachShipment(shipment.id(), shipment.trackingCode());
+    }
+
+    private static void requireTransition(CustomerOrder order, OrderStatus target) {
+        if (!order.getStatus().canTransitionTo(target)) {
+            throw ApiException.of(HttpStatus.CONFLICT, "INVALID_ORDER_TRANSITION",
+                    "Không thể chuyển đơn từ " + order.getStatus() + " sang " + target + ".");
+        }
+    }
+
+    /** Hủy giao dịch của đơn; lỗi chỉ ghi log để không chặn việc hủy đơn và nhả kho. */
+    private void cancelPaymentQuietly(CustomerOrder order, String reason) {
+        try {
+            payments.cancelPayment(order.getId(), reason);
+        } catch (RuntimeException e) {
+            log.warn("Không hủy được giao dịch của đơn {}: {}", order.getOrderCode(), e.getMessage());
+        }
     }
 
     private void cancelLocked(CustomerOrder order, UUID actorId, String reason) {
@@ -285,6 +372,7 @@ public class OrderService {
             }
         }
         order.transitionTo(OrderStatus.CANCELLED, actorId, reason);
+        cancelPaymentQuietly(order, reason);
     }
 
     // ------------------------------------------------------------------ hết hạn giữ hàng
@@ -314,6 +402,7 @@ public class OrderService {
             }
         }
         order.transitionTo(OrderStatus.EXPIRED, null, "Hết thời gian giữ hàng");
+        cancelPaymentQuietly(order, "Đơn hết thời gian giữ hàng");
         return true;
     }
 

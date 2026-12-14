@@ -24,6 +24,8 @@ Creation queues recipients as `PENDING`; email/push delivery is not implemented,
 - `POST /api/admin/payments/{id}/refunds` — request a refund. Requires ADMIN.
 - `PATCH /api/admin/refunds/{refundId}/status` — finalize a pending refund. Requires ADMIN; successful refund totals are checked under a payment row lock.
 
+- `POST /internal/payments`, `GET /internal/payments/orders/{orderId}`, `POST /internal/payments/orders/{orderId}/complete`, `POST /internal/payments/orders/{orderId}/cancel` — used by Order Service only, authenticated with the `X-Internal-Service-Token` header (`ORDER_SERVICE_TOKEN`), not a JWT. Idempotent per order; see `README-order.md`.
+
 Payment creation body: `{"orderId":"<order-uuid>","customerId":"<user-uuid>","amount":125000,"paymentMethod":"BANK_TRANSFER"}`. No card credentials are accepted or stored. Payment provider integration is not included; status changes are administrative.
 
 ## Shipping Service (`:8085`)
@@ -34,8 +36,10 @@ Payment creation body: `{"orderId":"<order-uuid>","customerId":"<user-uuid>","am
 - `GET /api/admin/shipments` — recent shipments. Requires ADMIN.
 - `PATCH /api/admin/shipments/{id}/status` — advance the shipment through valid states and append an event. Requires ADMIN.
 
+- `POST /internal/shipments`, `GET /internal/shipments/orders/{orderId}` — used by Order Service only (`X-Internal-Service-Token`); creating returns the existing shipment for the order if there is one.
+
 Shipment creation body: `{"orderId":"<order-uuid>","customerId":"<user-uuid>","carrier":"Carrier","receiverName":"Name","receiverPhone":"0900000000","shippingAddress":"Address"}`. Carrier integration is not included. Shipment ownership uses `customer_id`, which is local to the Shipping database and has no cross-service foreign key.
 
 ## Running
 
-Set unique values for `NOTIFICATION_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, and `SHIPPING_DB_PASSWORD` in `.env`, then run `docker compose up -d --build`. Flyway initializes each service database on startup.
+Set unique values for `NOTIFICATION_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, and `SHIPPING_DB_PASSWORD` in `.env` (payment and shipping also need `ORDER_SERVICE_TOKEN`), then run `docker compose up -d --build`. Flyway initializes each service database on startup.
