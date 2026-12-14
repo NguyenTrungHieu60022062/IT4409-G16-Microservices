@@ -11,17 +11,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [auth-service, user-service, product-service, cart-service, order-service, notification-service, payment-service, shipping-service]
+        service: [gateway-service, auth-service, user-service, product-service, cart-service, order-service, notification-service, payment-service, shipping-service]
+    env:
+      # Maven 3.9 đọc MAVEN_ARGS: thử lại khi Maven Central trả 429/503 (rate limit) thay vì fail ngay
+      MAVEN_ARGS: >-
+        -B -ntp
+        -Daether.connector.http.retryHandler.count=6
+        -Daether.connector.http.retryHandler.interval=10000
+        -Daether.connector.http.retryHandler.serviceUnavailable=429,503
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # Cache ~/.m2 riêng cho từng service (key theo pom.xml của service đó). Trước đây
+      # setup-java "cache: maven" dùng chung một key cho cả 8 job nên cache chỉ chứa thư viện
+      # của job lưu đầu tiên, các job khác vẫn tải lại từ Maven Central -> hay bị 429.
+      - name: Cache Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ matrix.service }}-${{ hashFiles(format('backend/{0}/pom.xml', matrix.service)) }}
+          restore-keys: |
+            maven-${{ runner.os }}-${{ matrix.service }}-
       - name: Build & test ${{ matrix.service }}
         working-directory: backend/${{ matrix.service }}
-        run: mvn -B verify
+        run: mvn verify
 
   frontend:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # Notification, Payment, and Shipping Services
 
-The three Spring Boot services follow the Auth/User layout: Java 21, PostgreSQL, Flyway migrations, stateless RS256 JWT validation through Auth Service JWKS, and role checks from the `roles` claim. Docker Compose exposes them on localhost ports 8083, 8084, and 8085. Add the three database passwords from `.env.example` to `.env` before starting Compose.
+The three Spring Boot services follow the Auth/User layout: Java 21, PostgreSQL, Flyway migrations, stateless RS256 JWT validation through Auth Service JWKS, and role checks from the `roles` claim. Each service is split into `web` (controllers, request validation) → `service` (business rules, transactions) → `repository` (all SQL, via `JdbcTemplate`). In Docker Compose they are reached through the API Gateway (`/api/notifications`, `/api/payments`, `/api/shipping`, ...), not on their own published ports. Add the three database passwords from `.env.example` to `.env` before starting Compose.
 
 ## Notification Service (`:8083`)
 
@@ -38,8 +38,12 @@ Payment creation body: `{"orderId":"<order-uuid>","customerId":"<user-uuid>","am
 
 - `POST /internal/shipments`, `GET /internal/shipments/orders/{orderId}` — used by Order Service only (`X-Internal-Service-Token`); creating returns the existing shipment for the order if there is one.
 
+After a status change commits, Shipping Service reports `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY` and `DELIVERED` to Order Service (`POST /internal/orders/{orderId}/shipment-status` on `ORDER_SERVICE_URL`, same `ORDER_SERVICE_TOKEN`), so the order moves to `SHIPPING` / `COMPLETED` by itself. Failures are only logged; Order Service re-syncs periodically.
+
 Shipment creation body: `{"orderId":"<order-uuid>","customerId":"<user-uuid>","carrier":"Carrier","receiverName":"Name","receiverPhone":"0900000000","shippingAddress":"Address"}`. Carrier integration is not included. Shipment ownership uses `customer_id`, which is local to the Shipping database and has no cross-service foreign key.
 
 ## Running
 
 Set unique values for `NOTIFICATION_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, and `SHIPPING_DB_PASSWORD` in `.env` (payment and shipping also need `ORDER_SERVICE_TOKEN`), then run `docker compose up -d --build`. Flyway initializes each service database on startup.
+
+Tests: `mvn verify`. Repository/service tests run real SQL against an embedded PostgreSQL 17 (`io.zonky.test:embedded-postgres`), so no Docker or local database is needed.

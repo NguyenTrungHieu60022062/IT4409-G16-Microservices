@@ -50,4 +50,11 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, UUID> {
             @Param("status") OrderStatus status,
             @Param("now") OffsetDateTime now,
             Pageable pageable);
+
+    @Query("""
+            select o.id from CustomerOrder o
+            where o.status in :statuses and o.shipmentId is not null
+            order by o.id
+            """)
+    List<UUID> findIdsWithShipment(@Param("statuses") List<OrderStatus> statuses, Pageable pageable);
 }

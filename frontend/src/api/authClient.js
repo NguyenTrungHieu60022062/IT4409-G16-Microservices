@@ -1,5 +1,5 @@
 /**
- * Tầng gọi API cho Auth Service (:8081) và User Service (:8082).
+ * Tầng gọi API tới các service, qua API Gateway.
  *
  * Nguyên tắc bảo mật:
  * - Access token (JWT RS256, hạn 15 phút) CHỈ giữ trong bộ nhớ RAM của module, KHÔNG lưu vào
@@ -10,14 +10,18 @@
  *   khoảng ân hạn (refresh-reuse-grace) khi mở nhiều tab.
  */
 
-const AUTH_BASE = (import.meta.env.VITE_AUTH_API_URL ?? "http://localhost:8081").replace(/\/$/, "");
-const USER_BASE = (import.meta.env.VITE_USER_API_URL ?? "http://localhost:8082").replace(/\/$/, "");
-const NOTIFICATION_BASE = (import.meta.env.VITE_NOTIFICATION_API_URL ?? "http://localhost:8083").replace(/\/$/, "");
-const PAYMENT_BASE = (import.meta.env.VITE_PAYMENT_API_URL ?? "http://localhost:8084").replace(/\/$/, "");
-const SHIPPING_BASE = (import.meta.env.VITE_SHIPPING_API_URL ?? "http://localhost:8085").replace(/\/$/, "");
-const PRODUCT_BASE = (import.meta.env.VITE_PRODUCT_API_URL ?? "http://localhost:8086").replace(/\/$/, "");
-const CART_BASE = (import.meta.env.VITE_CART_API_URL ?? "http://localhost:8087").replace(/\/$/, "");
-const ORDER_BASE = (import.meta.env.VITE_ORDER_API_URL ?? "http://localhost:8088").replace(/\/$/, "");
+// Mọi API đi qua API Gateway. Mặc định gọi cùng origin với trang (đường dẫn /api/...):
+// nginx của frontend (Docker) và Vite dev server (npm run dev) chuyển /api tới gateway :8080.
+// Đặt VITE_API_BASE_URL nếu gateway ở địa chỉ khác (vd http://localhost:8080).
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const AUTH_BASE = API_BASE;
+const USER_BASE = API_BASE;
+const NOTIFICATION_BASE = API_BASE;
+const PAYMENT_BASE = API_BASE;
+const SHIPPING_BASE = API_BASE;
+const PRODUCT_BASE = API_BASE;
+const CART_BASE = API_BASE;
+const ORDER_BASE = API_BASE;
 
 let accessToken = null;
 let refreshPromise = null;
