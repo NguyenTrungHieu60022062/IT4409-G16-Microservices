@@ -33,8 +33,11 @@ jobs:
         with:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ matrix.service }}-${{ hashFiles(format('backend/{0}/pom.xml', matrix.service)) }}
+          # Chưa có cache của service này (pom.xml mới đổi) -> dùng tạm cache của service khác:
+          # các service chung Spring Boot parent nên phần lớn thư viện đã có, ít phải tải từ Maven Central.
           restore-keys: |
             maven-${{ runner.os }}-${{ matrix.service }}-
+            maven-${{ runner.os }}-
       - name: Build & test ${{ matrix.service }}
         working-directory: backend/${{ matrix.service }}
         run: mvn verify
