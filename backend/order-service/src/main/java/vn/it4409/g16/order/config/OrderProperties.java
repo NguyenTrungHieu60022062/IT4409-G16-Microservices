@@ -13,6 +13,9 @@ public record OrderProperties(
         List<String> allowedOrigins,
         String productServiceUrl,
         String cartServiceUrl,
+        String paymentServiceUrl,
+        String shippingServiceUrl,
+        String shippingCarrier,
         String internalServiceToken,
         BigDecimal shippingFee,
         BigDecimal freeShippingThreshold

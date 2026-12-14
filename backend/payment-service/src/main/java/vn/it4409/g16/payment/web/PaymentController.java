@@ -29,7 +29,7 @@ public class PaymentController {
     public record RefundStatusRequest(@NotNull RefundStatus status) {}
     public record Payment(UUID id, String transactionCode, UUID orderId, UUID customerId, BigDecimal amount, String paymentMethod, String status, String providerReference, OffsetDateTime paidAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
     public record Refund(UUID id, UUID paymentId, String refundCode, BigDecimal amount, String reason, String status, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
-    private static final org.springframework.jdbc.core.RowMapper<Payment> PAYMENT = (r,n) -> new Payment(r.getObject("id",UUID.class),r.getString("transaction_code"),r.getObject("order_id",UUID.class),r.getObject("customer_id",UUID.class),r.getBigDecimal("amount"),r.getString("payment_method"),r.getString("status"),r.getString("provider_reference"),r.getObject("paid_at",OffsetDateTime.class),r.getObject("created_at",OffsetDateTime.class),r.getObject("updated_at",OffsetDateTime.class));
+    static final org.springframework.jdbc.core.RowMapper<Payment> PAYMENT = (r,n) -> new Payment(r.getObject("id",UUID.class),r.getString("transaction_code"),r.getObject("order_id",UUID.class),r.getObject("customer_id",UUID.class),r.getBigDecimal("amount"),r.getString("payment_method"),r.getString("status"),r.getString("provider_reference"),r.getObject("paid_at",OffsetDateTime.class),r.getObject("created_at",OffsetDateTime.class),r.getObject("updated_at",OffsetDateTime.class));
 
     @PostMapping("/api/admin/payments") @ResponseStatus(HttpStatus.CREATED) @Transactional
     public Payment create(@Valid @RequestBody CreateRequest req) {

@@ -17,6 +17,7 @@ import vn.it4409.g16.order.order.entity.CustomerOrder;
 import vn.it4409.g16.order.order.entity.OrderEvent;
 import vn.it4409.g16.order.order.entity.OrderItem;
 import vn.it4409.g16.order.order.entity.OrderStatus;
+import vn.it4409.g16.order.order.entity.PaymentMethod;
 
 public final class OrderDtos {
 
@@ -56,7 +57,10 @@ public final class OrderDtos {
             String note,
 
             @Size(max = 50, message = "Mỗi đơn tối đa 50 sản phẩm khác nhau.")
-            List<@Valid OrderItemRequest> items
+            List<@Valid OrderItemRequest> items,
+
+            /** Bỏ trống = COD (thanh toán khi nhận hàng). */
+            PaymentMethod paymentMethod
     ) {
     }
 
@@ -151,6 +155,10 @@ public final class OrderDtos {
             BigDecimal shippingFee,
             BigDecimal totalAmount,
             String cancelReason,
+            PaymentMethod paymentMethod,
+            UUID paymentId,
+            UUID shipmentId,
+            String trackingCode,
             OffsetDateTime reservationExpiresAt,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
@@ -171,6 +179,10 @@ public final class OrderDtos {
                     order.getShippingFee(),
                     order.getTotalAmount(),
                     order.getCancelReason(),
+                    order.getPaymentMethod(),
+                    order.getPaymentId(),
+                    order.getShipmentId(),
+                    order.getTrackingCode(),
                     order.getReservationExpiresAt(),
                     order.getCreatedAt(),
                     order.getUpdatedAt(),
