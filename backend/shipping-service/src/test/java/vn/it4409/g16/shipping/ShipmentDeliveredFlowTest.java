@@ -39,7 +39,7 @@ class ShipmentDeliveredFlowTest {
     void deliveringShipmentReportsToOrderServiceAfterCommit() {
         when(orders.isEnabled()).thenReturn(true);
         UUID orderId = UUID.randomUUID();
-        Shipment s = service.ensureForOrder(new NewShipment(orderId, UUID.randomUUID(), "Sprylo Express",
+        Shipment s = service.ensureForOrder(new NewShipment(orderId, UUID.randomUUID(), "G16-Mart Express",
                 "Nguyen Van A", "0912345678", "Ha Noi"));
         assertEquals(s.id(), service.ensureForOrder(new NewShipment(orderId, UUID.randomUUID(), "x", "y", "z", "w")).id());
 

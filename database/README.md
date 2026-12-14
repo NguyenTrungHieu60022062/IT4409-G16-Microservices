@@ -1,4 +1,4 @@
-# Sprylo – Database scripts (Payment, Shipping, Notification)
+# G16-Mart – Database scripts (Payment, Shipping, Notification)
 
 Bộ script này triển khai **3 database riêng** theo tài liệu thiết kế nhóm đã cung cấp:
 - `payment_db`: Payment Service

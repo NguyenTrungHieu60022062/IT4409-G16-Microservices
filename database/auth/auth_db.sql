@@ -1,5 +1,5 @@
 -- =====================================================================
--- Sprylo – Auth Service database (đăng ký, đăng nhập, phân quyền RBAC)
+-- G16-Mart – Auth Service database (đăng ký, đăng nhập, phân quyền RBAC)
 -- DBMS: PostgreSQL 13+
 --
 -- Cách chạy (database rỗng, tên "auth" như trong docker-compose.yml):

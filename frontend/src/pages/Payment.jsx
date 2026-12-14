@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, paymentApi } from "../api/authClient.js";
 
 const METHODS = ["COD", "E_WALLET", "BANK_CARD", "BANK_TRANSFER"];
@@ -83,7 +83,7 @@ export default function Payment() {
 
   const admin = me?.role === "ADMIN";
   const count = (status) => payments.filter((p) => p.status === status).length;
-  return <SpryloShell>
+  return <G16MartShell>
     <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Thanh toán</span></div><h1>Giao dịch thanh toán</h1><p>{admin ? "Quản lý giao dịch và yêu cầu hoàn tiền." : "Lịch sử giao dịch trong tài khoản của bạn."}</p></div></section>
     <div className="container">
       {error && <div className="alert alert--error" role="alert">{error}</div>}{message && <div className="alert alert--success" role="status">{message}</div>}
@@ -99,5 +99,5 @@ export default function Payment() {
       </section>
       {admin && <section className="panel"><div className="panel-head"><div><h2>Yêu cầu hoàn tiền</h2><p>Các yêu cầu đang chờ cần được xác nhận sau khi xử lý qua cổng thanh toán.</p></div></div>{refunds.length === 0 ? <p>Chưa có yêu cầu hoàn tiền.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã hoàn</th><th>Payment</th><th>Số tiền</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{refunds.map((r) => <tr key={r.id}><td>{r.refundCode}</td><td>{r.paymentId}</td><td>{money(r.amount)}</td><td>{r.reason || "—"}</td><td>{r.status}</td><td>{r.status === "PENDING" && <div style={{ display: "flex", gap: 8 }}><button className="btn btn--ghost btn--sm" onClick={() => finalizeRefund(r,"SUCCESS")}>Đã hoàn</button><button className="btn btn--ghost btn--sm" onClick={() => finalizeRefund(r,"FAILED")}>Thất bại</button></div>}</td></tr>)}</tbody></table></div>}</section>}
     </div>
-  </SpryloShell>;
+  </G16MartShell>;
 }

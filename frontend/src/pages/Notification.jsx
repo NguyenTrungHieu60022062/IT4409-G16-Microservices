@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, notificationApi } from "../api/authClient.js";
 
 const TYPES = ["ORDER_CONFIRMATION", "PAYMENT_SUCCESS", "SHIPPING_UPDATE", "PROMOTION"];
@@ -79,7 +79,7 @@ export default function Notification() {
 
   const admin = me?.role === "ADMIN";
   return (
-    <SpryloShell>
+    <G16MartShell>
       <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Thông báo</span></div><h1>Thông báo</h1><p>{admin ? "Quản lý và theo dõi hàng đợi thông báo." : "Các thông báo gửi đến tài khoản của bạn."}</p></div></section>
       <div className="container">
         {error && <div className="alert alert--error" role="alert">{error}</div>}
@@ -114,6 +114,6 @@ export default function Notification() {
           ))}
         </section>
       </div>
-    </SpryloShell>
+    </G16MartShell>
   );
 }

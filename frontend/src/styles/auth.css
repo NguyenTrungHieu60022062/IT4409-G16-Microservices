@@ -1,19 +1,19 @@
 /* =============================================================
    Auth & Account — CSS riêng cho Login, Register, Account
-   Dùng token của src/styles/sprylo.css (import sprylo.css trước file này).
-   Mọi selector đều có tiền tố .sprylo để không đụng các class trùng tên
+   Dùng token của src/styles/g16mart.css (import g16mart.css trước file này).
+   Mọi selector đều có tiền tố .g16mart để không đụng các class trùng tên
    (.panel, .link, .alert...) ở trang của thành viên khác.
    ============================================================= */
 
 /* Thuộc tính hidden phải thắng các display:grid/flex bên dưới */
-.sprylo [hidden] { display: none !important; }
+.g16mart [hidden] { display: none !important; }
 
 /* ---------- Auth shell (login / register) ---------- */
-.sprylo .auth-section {
+.g16mart .auth-section {
   padding: var(--s8) 0 var(--s9);
   background: var(--bg);
 }
-.sprylo .auth-shell {
+.g16mart .auth-shell {
   display: grid;
   grid-template-columns: 1fr 1.1fr;
   max-width: 1040px;
@@ -25,7 +25,7 @@
   box-shadow: var(--shadow);
 }
 
-.sprylo .auth-aside {
+.g16mart .auth-aside {
   position: relative;
   padding: var(--s8) var(--s7);
   color: var(--paper);
@@ -34,7 +34,7 @@
   display: flex; flex-direction: column; justify-content: space-between;
   gap: var(--s7);
 }
-.sprylo .auth-aside::before {
+.g16mart .auth-aside::before {
   content: '';
   position: absolute; inset: 0;
   background-image:
@@ -42,81 +42,81 @@
     radial-gradient(circle at 10% 85%, rgba(255,255,255,0.10) 0, transparent 50%);
   pointer-events: none;
 }
-.sprylo .auth-aside > * { position: relative; }
-.sprylo .auth-aside .eyebrow {
+.g16mart .auth-aside > * { position: relative; }
+.g16mart .auth-aside .eyebrow {
   font-family: var(--ff-mono);
   font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
   opacity: 0.82;
 }
-.sprylo .auth-aside h2 {
+.g16mart .auth-aside h2 {
   color: var(--paper);
   font-size: var(--text-2xl);
   line-height: 1.15;
   margin: var(--s3) 0 var(--s4);
   max-width: 18ch;
 }
-.sprylo .auth-aside p {
+.g16mart .auth-aside p {
   color: rgba(255,255,255,0.86);
   font-size: var(--text-sm);
   line-height: 1.6;
   max-width: 38ch;
 }
-.sprylo .perk-list { display: grid; gap: var(--s4); }
-.sprylo .perk-list li {
+.g16mart .perk-list { display: grid; gap: var(--s4); }
+.g16mart .perk-list li {
   display: flex; gap: var(--s3); align-items: center;
   font-size: var(--text-sm);
 }
-.sprylo .perk-list .ic {
+.g16mart .perk-list .ic {
   width: 36px; height: 36px; flex-shrink: 0;
   border-radius: 999px;
   background: rgba(255,255,255,0.16);
   display: grid; place-items: center;
   font-size: 16px;
 }
-.sprylo .perk-list strong { display: block; font-family: var(--ff-display); font-weight: 700; }
-.sprylo .perk-list span.sub { display: block; color: rgba(255,255,255,0.75); font-size: var(--text-xs); }
+.g16mart .perk-list strong { display: block; font-family: var(--ff-display); font-weight: 700; }
+.g16mart .perk-list span.sub { display: block; color: rgba(255,255,255,0.75); font-size: var(--text-xs); }
 
-.sprylo .auth-main { padding: var(--s8) var(--s7); }
-.sprylo .auth-main h1 {
+.g16mart .auth-main { padding: var(--s8) var(--s7); }
+.g16mart .auth-main h1 {
   font-size: var(--text-2xl);
   letter-spacing: -0.025em;
   margin-bottom: var(--s2);
 }
-.sprylo .auth-main .lead {
+.g16mart .auth-main .lead {
   color: var(--fg-soft);
   font-size: var(--text-sm);
   margin-bottom: var(--s6);
 }
-.sprylo .auth-main .btn--submit { padding: 16px; font-size: var(--text-base); margin-top: var(--s2); }
+.g16mart .auth-main .btn--submit { padding: 16px; font-size: var(--text-base); margin-top: var(--s2); }
 
-.sprylo .auth-switch {
+.g16mart .auth-switch {
   margin-top: var(--s5);
   text-align: center;
   font-size: var(--text-sm);
   color: var(--fg-soft);
 }
-.sprylo .link, .sprylo .auth-switch a { color: var(--indigo); font-weight: 600; }
-.sprylo .link:hover, .sprylo .auth-switch a:hover { color: var(--indigo-deep); text-decoration: underline; }
+.g16mart .link, .g16mart .auth-switch a { color: var(--indigo); font-weight: 600; }
+.g16mart .link:hover, .g16mart .auth-switch a:hover { color: var(--indigo-deep); text-decoration: underline; }
 
-.sprylo .field-inline {
+.g16mart .field-inline {
   display: flex; justify-content: space-between; align-items: center;
   gap: var(--s3); flex-wrap: wrap;
   margin: calc(-1 * var(--s1)) 0 var(--s5);
   font-size: var(--text-sm);
 }
-.sprylo .check {
+.g16mart .check {
   display: inline-flex; gap: var(--s2); align-items: flex-start;
   color: var(--fg-soft); font-size: var(--text-sm);
   cursor: pointer; line-height: 1.5;
 }
-.sprylo .check input { accent-color: var(--indigo); margin-top: 3px; }
-/* .field label của Sprylo là chữ mono in hoa, checkbox thì dùng chữ thường */
-.sprylo .field label.check {
+.g16mart .check input { accent-color: var(--indigo); margin-top: 3px; }
+/* .field label của G16-Mart là chữ mono in hoa, checkbox thì dùng chữ thường */
+.g16mart .field label.check {
   font-family: var(--ff-body); font-size: var(--text-sm);
   text-transform: none; letter-spacing: 0;
 }
 
-.sprylo .secure-note {
+.g16mart .secure-note {
   font-family: var(--ff-mono); font-size: 11px;
   color: var(--fg-mute);
   margin-top: var(--s5);
@@ -124,42 +124,42 @@
 }
 
 /* ---------- Form additions ---------- */
-.sprylo .pw-wrap { position: relative; }
-.sprylo .pw-wrap input { width: 100%; padding-right: 76px; }
-.sprylo .pw-toggle {
+.g16mart .pw-wrap { position: relative; }
+.g16mart .pw-wrap input { width: 100%; padding-right: 76px; }
+.g16mart .pw-toggle {
   position: absolute; right: 8px; top: 50%;
   transform: translateY(-50%);
   font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.06em;
   color: var(--fg-mute);
   padding: 6px 8px; border-radius: var(--r-sm);
 }
-.sprylo .pw-toggle:hover { color: var(--indigo); background: var(--indigo-soft); }
+.g16mart .pw-toggle:hover { color: var(--indigo); background: var(--indigo-soft); }
 
-.sprylo .field .hint { font-size: var(--text-xs); color: var(--fg-mute); }
-.sprylo .field .error { font-size: var(--text-xs); color: var(--rose); }
-.sprylo .field .error:empty { display: none; }
-.sprylo .field.has-error input,
-.sprylo .field.has-error select { border-color: var(--rose); }
-.sprylo .field.has-error input:focus { box-shadow: 0 0 0 3px rgba(225,29,72,0.15); }
-.sprylo .field input[readonly] { background: var(--bg); color: var(--fg-mute); cursor: not-allowed; }
+.g16mart .field .hint { font-size: var(--text-xs); color: var(--fg-mute); }
+.g16mart .field .error { font-size: var(--text-xs); color: var(--rose); }
+.g16mart .field .error:empty { display: none; }
+.g16mart .field.has-error input,
+.g16mart .field.has-error select { border-color: var(--rose); }
+.g16mart .field.has-error input:focus { box-shadow: 0 0 0 3px rgba(225,29,72,0.15); }
+.g16mart .field input[readonly] { background: var(--bg); color: var(--fg-mute); cursor: not-allowed; }
 
 /* Thanh đo độ mạnh mật khẩu */
-.sprylo .meter {
+.g16mart .meter {
   display: grid; grid-template-columns: repeat(4, 1fr);
   gap: 4px; margin-top: 2px;
 }
-.sprylo .meter span {
+.g16mart .meter span {
   height: 4px; border-radius: 999px;
   background: var(--rule);
   transition: background 180ms var(--ease);
 }
-.sprylo .meter[data-score="1"] span:nth-child(-n+1) { background: var(--rose); }
-.sprylo .meter[data-score="2"] span:nth-child(-n+2) { background: var(--amber); }
-.sprylo .meter[data-score="3"] span:nth-child(-n+3) { background: var(--emerald); }
-.sprylo .meter[data-score="4"] span { background: var(--card-green); }
+.g16mart .meter[data-score="1"] span:nth-child(-n+1) { background: var(--rose); }
+.g16mart .meter[data-score="2"] span:nth-child(-n+2) { background: var(--amber); }
+.g16mart .meter[data-score="3"] span:nth-child(-n+3) { background: var(--emerald); }
+.g16mart .meter[data-score="4"] span { background: var(--card-green); }
 
 /* Thông báo */
-.sprylo .alert {
+.g16mart .alert {
   padding: var(--s3) var(--s4);
   border-radius: var(--r-sm);
   border: 1px solid;
@@ -167,25 +167,25 @@
   line-height: 1.5;
   margin-bottom: var(--s5);
 }
-.sprylo .alert--error   { background: #FFF1F2; border-color: #FECDD3; color: #9F1239; }
-.sprylo .alert--success { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
-.sprylo .alert--info    { background: var(--indigo-soft); border-color: var(--indigo-line); color: var(--indigo-deep); }
+.g16mart .alert--error   { background: #FFF1F2; border-color: #FECDD3; color: #9F1239; }
+.g16mart .alert--success { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
+.g16mart .alert--info    { background: var(--indigo-soft); border-color: var(--indigo-line); color: var(--indigo-deep); }
 
-.sprylo .btn[disabled] { opacity: 0.6; cursor: not-allowed; transform: none; }
-.sprylo .btn--danger { background: var(--rose); color: var(--paper); }
-.sprylo .btn--danger:hover { background: #BE123C; color: var(--paper); }
-.sprylo .btn--danger-ghost { background: transparent; color: var(--rose); border-color: #FECDD3; }
-.sprylo .btn--danger-ghost:hover { background: var(--rose); color: var(--paper); border-color: var(--rose); }
+.g16mart .btn[disabled] { opacity: 0.6; cursor: not-allowed; transform: none; }
+.g16mart .btn--danger { background: var(--rose); color: var(--paper); }
+.g16mart .btn--danger:hover { background: #BE123C; color: var(--paper); }
+.g16mart .btn--danger-ghost { background: transparent; color: var(--rose); border-color: #FECDD3; }
+.g16mart .btn--danger-ghost:hover { background: var(--rose); color: var(--paper); border-color: var(--rose); }
 
 /* ---------- Account page ---------- */
-.sprylo .page-head + .container > .alert { margin-top: var(--s6); margin-bottom: 0; }
-.sprylo .account-layout {
+.g16mart .page-head + .container > .alert { margin-top: var(--s6); margin-bottom: 0; }
+.g16mart .account-layout {
   display: grid;
   grid-template-columns: 270px 1fr;
   gap: var(--s7);
   padding: var(--s7) 0 var(--s9);
 }
-.sprylo .account-nav {
+.g16mart .account-nav {
   background: var(--paper);
   border: 1px solid var(--rule);
   border-radius: var(--r);
@@ -193,13 +193,13 @@
   align-self: start;
   position: sticky; top: 160px;
 }
-.sprylo .account-user {
+.g16mart .account-user {
   display: flex; gap: var(--s3); align-items: center;
   padding: var(--s2) var(--s2) var(--s4);
   margin-bottom: var(--s3);
   border-bottom: 1px solid var(--rule);
 }
-.sprylo .avatar {
+.g16mart .avatar {
   width: 48px; height: 48px; flex-shrink: 0;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--indigo), var(--card-purple) 70%);
@@ -208,17 +208,17 @@
   font-family: var(--ff-display); font-weight: 800; font-size: 18px;
   box-shadow: var(--shadow-indigo);
 }
-.sprylo .account-user .name {
+.g16mart .account-user .name {
   font-family: var(--ff-display); font-weight: 700;
   color: var(--ink); line-height: 1.3;
 }
-.sprylo .account-user .email {
+.g16mart .account-user .email {
   font-family: var(--ff-mono); font-size: 11px;
   color: var(--fg-mute);
   word-break: break-all;
 }
-.sprylo .account-tabs { display: grid; gap: 4px; }
-.sprylo .account-tabs button {
+.g16mart .account-tabs { display: grid; gap: 4px; }
+.g16mart .account-tabs button {
   display: flex; align-items: center; gap: var(--s3);
   width: 100%; text-align: left;
   padding: 10px 12px;
@@ -227,10 +227,10 @@
   color: var(--fg-soft);
   transition: background 180ms var(--ease), color 180ms var(--ease);
 }
-.sprylo .account-tabs button:hover { background: var(--bg); color: var(--indigo); }
-.sprylo .account-tabs button[aria-selected="true"] { background: var(--indigo-soft); color: var(--indigo); }
-.sprylo .account-tabs .ic { width: 20px; text-align: center; }
-.sprylo .account-nav .logout {
+.g16mart .account-tabs button:hover { background: var(--bg); color: var(--indigo); }
+.g16mart .account-tabs button[aria-selected="true"] { background: var(--indigo-soft); color: var(--indigo); }
+.g16mart .account-tabs .ic { width: 20px; text-align: center; }
+.g16mart .account-nav .logout {
   display: flex; align-items: center; gap: var(--s3);
   width: 100%;
   margin-top: var(--s3); padding: 12px 12px 4px;
@@ -238,61 +238,61 @@
   font-weight: 600; font-size: var(--text-sm);
   color: var(--rose);
 }
-.sprylo .account-nav .logout:hover { color: #BE123C; }
+.g16mart .account-nav .logout:hover { color: #BE123C; }
 
-.sprylo .panel {
+.g16mart .panel {
   background: var(--paper);
   border: 1px solid var(--rule);
   border-radius: var(--r);
   padding: var(--s7);
 }
-.sprylo .panel-head {
+.g16mart .panel-head {
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: var(--s4); flex-wrap: wrap;
   margin-bottom: var(--s6);
   padding-bottom: var(--s5);
   border-bottom: 1px solid var(--rule);
 }
-.sprylo .panel-head h2 { font-size: var(--text-xl); }
-.sprylo .panel-head p { color: var(--fg-soft); font-size: var(--text-sm); margin-top: 4px; }
-.sprylo .panel .form-actions {
+.g16mart .panel-head h2 { font-size: var(--text-xl); }
+.g16mart .panel-head p { color: var(--fg-soft); font-size: var(--text-sm); margin-top: 4px; }
+.g16mart .panel .form-actions {
   display: flex; gap: var(--s3); justify-content: flex-end;
   margin-top: var(--s3);
 }
 
 /* Sổ địa chỉ */
-.sprylo .address-grid {
+.g16mart .address-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s4);
 }
-.sprylo .address-card {
+.g16mart .address-card {
   border: 1px solid var(--rule);
   border-radius: var(--r);
   padding: var(--s5);
   display: flex; flex-direction: column; gap: var(--s2);
   transition: border-color 200ms var(--ease);
 }
-.sprylo .address-card:hover { border-color: var(--indigo-line); }
-.sprylo .address-card.is-default {
+.g16mart .address-card:hover { border-color: var(--indigo-line); }
+.g16mart .address-card.is-default {
   border-color: var(--indigo-line);
   background: linear-gradient(180deg, var(--indigo-soft), var(--paper) 70%);
 }
-.sprylo .address-card .tag {
+.g16mart .address-card .tag {
   align-self: flex-start;
   background: var(--indigo); color: var(--paper);
   font-family: var(--ff-mono); font-size: 10px; font-weight: 600;
   letter-spacing: 0.05em;
   padding: 3px 8px; border-radius: 4px;
 }
-.sprylo .address-card .who { font-family: var(--ff-display); font-weight: 700; color: var(--ink); }
-.sprylo .address-card .phone { font-family: var(--ff-mono); font-size: var(--text-xs); color: var(--fg-mute); }
-.sprylo .address-card .addr { font-size: var(--text-sm); color: var(--fg-soft); line-height: 1.6; }
-.sprylo .address-card .actions {
+.g16mart .address-card .who { font-family: var(--ff-display); font-weight: 700; color: var(--ink); }
+.g16mart .address-card .phone { font-family: var(--ff-mono); font-size: var(--text-xs); color: var(--fg-mute); }
+.g16mart .address-card .addr { font-size: var(--text-sm); color: var(--fg-soft); line-height: 1.6; }
+.g16mart .address-card .actions {
   display: flex; gap: var(--s2); flex-wrap: wrap;
   margin-top: auto; padding-top: var(--s3);
 }
-.sprylo .empty-state {
+.g16mart .empty-state {
   grid-column: 1 / -1;
   text-align: center;
   padding: var(--s8) var(--s5);
@@ -301,10 +301,10 @@
   color: var(--fg-mute);
   font-size: var(--text-sm);
 }
-.sprylo .empty-state .big { font-size: 32px; margin-bottom: var(--s2); }
+.g16mart .empty-state .big { font-size: 32px; margin-bottom: var(--s2); }
 
 /* Modal (thẻ <dialog> gốc của trình duyệt) */
-.sprylo dialog.modal {
+.g16mart dialog.modal {
   border: 0; padding: 0;
   border-radius: var(--r-lg);
   width: min(600px, calc(100vw - 32px));
@@ -312,32 +312,32 @@
   box-shadow: var(--shadow-lg);
   color: var(--fg);
 }
-.sprylo dialog.modal::backdrop { background: rgba(15,23,42,0.55); }
-.sprylo .modal form { padding: var(--s7); }
-.sprylo .modal h2 { font-size: var(--text-xl); margin-bottom: var(--s5); }
-.sprylo .modal-actions {
+.g16mart dialog.modal::backdrop { background: rgba(15,23,42,0.55); }
+.g16mart .modal form { padding: var(--s7); }
+.g16mart .modal h2 { font-size: var(--text-xl); margin-bottom: var(--s5); }
+.g16mart .modal-actions {
   display: flex; justify-content: flex-end; gap: var(--s3);
   margin-top: var(--s5);
 }
 
 /* Bảo mật */
-.sprylo .security-list { display: grid; gap: var(--s4); margin-top: var(--s7); }
-.sprylo .security-item {
+.g16mart .security-list { display: grid; gap: var(--s4); margin-top: var(--s7); }
+.g16mart .security-item {
   display: flex; justify-content: space-between; align-items: center;
   gap: var(--s4); flex-wrap: wrap;
   padding: var(--s5);
   border: 1px solid var(--rule);
   border-radius: var(--r);
 }
-.sprylo .security-item h3 { font-size: var(--text-md); margin-bottom: 4px; }
-.sprylo .security-item p { font-size: var(--text-sm); color: var(--fg-soft); max-width: 52ch; }
-.sprylo .section-title {
+.g16mart .security-item h3 { font-size: var(--text-md); margin-bottom: 4px; }
+.g16mart .security-item p { font-size: var(--text-sm); color: var(--fg-soft); max-width: 52ch; }
+.g16mart .section-title {
   font-size: var(--text-md);
   margin-bottom: var(--s4);
 }
 
 /* Huy hiệu vai trò & danh sách phiên đăng nhập */
-.sprylo .role-badge {
+.g16mart .role-badge {
   display: inline-block;
   margin-top: 4px;
   padding: 2px 8px;
@@ -349,12 +349,12 @@
   background: var(--indigo-soft);
   color: var(--indigo);
 }
-.sprylo .session-list {
+.g16mart .session-list {
   display: grid;
   gap: var(--s3);
   margin-top: var(--s3);
 }
-.sprylo .session-card {
+.g16mart .session-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -365,11 +365,11 @@
   border-radius: var(--r);
   background: var(--paper);
 }
-.sprylo .session-card.is-current {
+.g16mart .session-card.is-current {
   border-color: var(--indigo-line);
   background: linear-gradient(180deg, var(--indigo-soft), var(--paper) 80%);
 }
-.sprylo .session-title {
+.g16mart .session-title {
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -379,7 +379,7 @@
   font-size: var(--text-sm);
   color: var(--ink);
 }
-.sprylo .session-tag {
+.g16mart .session-tag {
   background: var(--indigo);
   color: var(--paper);
   font-family: var(--ff-mono);
@@ -388,41 +388,41 @@
   padding: 2px 7px;
   border-radius: 4px;
 }
-.sprylo .session-meta {
+.g16mart .session-meta {
   font-family: var(--ff-mono);
   font-size: var(--text-xs);
   color: var(--fg-mute);
   margin-top: 4px;
   line-height: 1.5;
 }
-.sprylo .alert-details {
+.g16mart .alert-details {
   margin: var(--s2) 0 0 var(--s4);
   padding: 0;
   list-style: disc;
 }
 
 /* Thanh trạng thái đăng nhập trên Header */
-.sprylo .utility-logout {
+.g16mart .utility-logout {
   color: rgba(255, 255, 255, 0.85);
   font-family: inherit;
   font-size: inherit;
   cursor: pointer;
 }
-.sprylo .utility-logout:hover {
+.g16mart .utility-logout:hover {
   color: #fff;
   text-decoration: underline;
 }
-.sprylo .header-auth-actions {
+.g16mart .header-auth-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.sprylo .header-auth-btn {
+.g16mart .header-auth-btn {
   padding: 8px 14px;
   font-size: var(--text-xs);
   white-space: nowrap;
 }
-.sprylo .header-user-pill {
+.g16mart .header-user-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -432,10 +432,10 @@
   background: var(--bg);
   transition: border-color 180ms var(--ease);
 }
-.sprylo .header-user-pill:hover {
+.g16mart .header-user-pill:hover {
   border-color: var(--indigo);
 }
-.sprylo .header-user-avatar {
+.g16mart .header-user-avatar {
   width: 28px;
   height: 28px;
   border-radius: 999px;
@@ -447,12 +447,12 @@
   font-weight: 700;
   font-size: 13px;
 }
-.sprylo .header-user-info {
+.g16mart .header-user-info {
   display: flex;
   flex-direction: column;
   line-height: 1.15;
 }
-.sprylo .header-user-email {
+.g16mart .header-user-email {
   font-weight: 600;
   font-size: 12px;
   color: var(--ink);
@@ -461,13 +461,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sprylo .header-user-role {
+.g16mart .header-user-role {
   font-family: var(--ff-mono);
   font-size: 10px;
   color: var(--indigo);
   font-weight: 600;
 }
-.sprylo .drawer-logout {
+.g16mart .drawer-logout {
   text-align: left;
   font-family: var(--ff-display);
   font-weight: 700;
@@ -477,7 +477,7 @@
   cursor: pointer;
 }
 
-.sprylo .loading {
+.g16mart .loading {
   text-align: center;
   padding: var(--s9) 0;
   font-family: var(--ff-mono); font-size: var(--text-sm);
@@ -486,14 +486,14 @@
 
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
-  .sprylo .auth-shell { grid-template-columns: 1fr; }
-  .sprylo .auth-aside { padding: var(--s6) var(--s5); gap: var(--s5); }
-  .sprylo .auth-aside .perk-list { display: none; }
-  .sprylo .account-layout { grid-template-columns: 1fr; }
-  .sprylo .account-nav { position: static; }
-  .sprylo .address-grid { grid-template-columns: 1fr; }
+  .g16mart .auth-shell { grid-template-columns: 1fr; }
+  .g16mart .auth-aside { padding: var(--s6) var(--s5); gap: var(--s5); }
+  .g16mart .auth-aside .perk-list { display: none; }
+  .g16mart .account-layout { grid-template-columns: 1fr; }
+  .g16mart .account-nav { position: static; }
+  .g16mart .address-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
-  .sprylo .auth-section { padding: var(--s5) 0 var(--s8); }
-  .sprylo .auth-main, .sprylo .panel, .sprylo .modal form { padding: var(--s6) var(--s5); }
+  .g16mart .auth-section { padding: var(--s5) 0 var(--s8); }
+  .g16mart .auth-main, .g16mart .panel, .g16mart .modal form { padding: var(--s6) var(--s5); }
 }

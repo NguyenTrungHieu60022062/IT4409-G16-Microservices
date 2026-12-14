@@ -24,7 +24,7 @@ class ShipmentRepositoryTest {
     private Shipment create(UUID orderId, UUID customerId) {
         UUID id = UUID.randomUUID();
         String code = "SP-" + id.toString().substring(0, 8).toUpperCase();
-        repo.insert(id, code, new NewShipment(orderId, customerId, "Sprylo Express", "Nguyen Van A", "0912345678", "Ha Noi"));
+        repo.insert(id, code, new NewShipment(orderId, customerId, "G16-Mart Express", "Nguyen Van A", "0912345678", "Ha Noi"));
         repo.insertEvent(id, ShipmentStatus.WAITING_PICKUP, null, "created");
         return repo.findById(id).orElseThrow();
     }

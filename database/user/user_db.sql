@@ -1,5 +1,5 @@
 -- =====================================================================
--- Sprylo – User Service database (hồ sơ cá nhân, sổ địa chỉ)
+-- G16-Mart – User Service database (hồ sơ cá nhân, sổ địa chỉ)
 -- DBMS: PostgreSQL 13+
 --
 -- Cách chạy (database rỗng, tên "users" như trong docker-compose.yml):

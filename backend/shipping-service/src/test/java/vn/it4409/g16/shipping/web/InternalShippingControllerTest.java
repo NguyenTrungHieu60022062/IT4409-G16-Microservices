@@ -47,13 +47,13 @@ class InternalShippingControllerTest {
 
     private String body() {
         return "{\"orderId\":\"" + orderId + "\",\"customerId\":\"" + UUID.randomUUID()
-                + "\",\"carrier\":\"Sprylo Express\",\"receiverName\":\" Nguyen Van A \","
+                + "\",\"carrier\":\"G16-Mart Express\",\"receiverName\":\" Nguyen Van A \","
                 + "\"receiverPhone\":\"0912345678\",\"shippingAddress\":\"Ha Noi\"}";
     }
 
     private Shipment shipment() {
         OffsetDateTime now = OffsetDateTime.now();
-        return new Shipment(UUID.randomUUID(), "SP-ABC", orderId, UUID.randomUUID(), "Sprylo Express",
+        return new Shipment(UUID.randomUUID(), "SP-ABC", orderId, UUID.randomUUID(), "G16-Mart Express",
                 "Nguyen Van A", "0912345678", "Ha Noi", "WAITING_PICKUP", null, null, now, now);
     }
 
@@ -76,7 +76,7 @@ class InternalShippingControllerTest {
                 .andExpect(jsonPath("$.status").value("WAITING_PICKUP"));
 
         verify(shipments).ensureForOrder(argThat(s -> s.orderId().equals(orderId)
-                && s.carrier().equals("Sprylo Express") && s.receiverName().equals(" Nguyen Van A ")));
+                && s.carrier().equals("G16-Mart Express") && s.receiverName().equals(" Nguyen Van A ")));
     }
 
     @Test

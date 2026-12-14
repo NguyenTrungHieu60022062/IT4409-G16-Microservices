@@ -31,7 +31,7 @@ class PaymentShippingClientTest {
 
     private static final OrderProperties PROPS = new OrderProperties(
             "http://auth/jwks", "iss", "aud", List.of(), "http://product", "http://cart",
-            "http://payment", "http://shipping", "Sprylo Express", "secret-token",
+            "http://payment", "http://shipping", "G16-Mart Express", "secret-token",
             BigDecimal.ZERO, BigDecimal.ZERO);
 
     @Test
@@ -99,7 +99,7 @@ class PaymentShippingClientTest {
                 .andExpect(header("X-Internal-Service-Token", "secret-token"))
                 .andExpect(jsonPath("$.orderId").value(order.getId().toString()))
                 .andExpect(jsonPath("$.customerId").value(order.getUserId().toString()))
-                .andExpect(jsonPath("$.carrier").value("Sprylo Express"))
+                .andExpect(jsonPath("$.carrier").value("G16-Mart Express"))
                 .andExpect(jsonPath("$.receiverName").value("Nguyen Van A"))
                 .andExpect(jsonPath("$.shippingAddress").value("1 Dai Co Viet, Ha Noi"))
                 .andRespond(withSuccess("{\"id\":\"" + shipmentId + "\",\"trackingCode\":\"SP-XYZ\",\"status\":\"WAITING_PICKUP\"}",
