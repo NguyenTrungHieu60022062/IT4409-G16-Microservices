@@ -72,6 +72,20 @@ public class CustomerOrder {
     @Column(name = "cancel_reason", length = 255)
     private String cancelReason;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", nullable = false, length = 20)
+    private PaymentMethod paymentMethod = PaymentMethod.COD;
+
+    /** Giao dịch bên Payment Service (null nếu chưa tạo được, sẽ tạo lại khi xác nhận đơn). */
+    @Column(name = "payment_id")
+    private UUID paymentId;
+
+    @Column(name = "shipment_id")
+    private UUID shipmentId;
+
+    @Column(name = "tracking_code", length = 64)
+    private String trackingCode;
+
     @Version
     private Long version;
 
@@ -136,6 +150,19 @@ public class CustomerOrder {
         this.reservationExpiresAt = expiresAt;
     }
 
+    public void choosePaymentMethod(PaymentMethod method) {
+        this.paymentMethod = method == null ? PaymentMethod.COD : method;
+    }
+
+    public void attachPayment(UUID paymentId) {
+        this.paymentId = paymentId;
+    }
+
+    public void attachShipment(UUID shipmentId, String trackingCode) {
+        this.shipmentId = shipmentId;
+        this.trackingCode = trackingCode;
+    }
+
     public void recordCreated(UUID actorId) {
         events.add(new OrderEvent(this, null, OrderStatus.PENDING, actorId, "Tạo đơn hàng"));
     }
@@ -171,6 +198,10 @@ public class CustomerOrder {
     public UUID getReservationId() { return reservationId; }
     public OffsetDateTime getReservationExpiresAt() { return reservationExpiresAt; }
     public String getCancelReason() { return cancelReason; }
+    public PaymentMethod getPaymentMethod() { return paymentMethod; }
+    public UUID getPaymentId() { return paymentId; }
+    public UUID getShipmentId() { return shipmentId; }
+    public String getTrackingCode() { return trackingCode; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public List<OrderItem> getItems() { return items; }
