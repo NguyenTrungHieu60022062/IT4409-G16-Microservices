@@ -53,6 +53,7 @@ import vn.it4409.g16.order.web.ApiException;
  * 4. Admin xác nhận -> bắt buộc có giao dịch (đơn trả trước phải SUCCESS) -> confirm reservation
  *    (trừ kho thật) -> tạo vận đơn ở Shipping Service.
  * 5. SHIPPING bắt buộc có vận đơn; COMPLETED với COD -> ghi nhận đã thu tiền.
+ *    Vận đơn DELIVERED -> đơn tự COMPLETED (Shipping Service báo sang, job đối soát làm dự phòng).
  * 6. Hủy/hết hạn -> release reservation và hủy giao dịch (đã thu tiền thì tạo yêu cầu hoàn tiền).
  */
 @Service
@@ -284,10 +285,7 @@ public class OrderService {
             }
             case COMPLETED -> {
                 requireTransition(order, OrderStatus.COMPLETED);
-                if (order.getPaymentMethod() == PaymentMethod.COD) {
-                    payments.completePayment(order.getId(), "Thu tiền khi giao hàng - đơn " + order.getOrderCode());
-                }
-                order.transitionTo(OrderStatus.COMPLETED, actorId, reasonOrDefault(reason, "Hoàn tất đơn hàng"));
+                completeLocked(order, actorId, reasonOrDefault(reason, "Hoàn tất đơn hàng"));
             }
             case PENDING, EXPIRED -> throw ApiException.of(
                     HttpStatus.CONFLICT,
@@ -329,6 +327,54 @@ public class OrderService {
             log.warn("Chưa tạo được vận đơn cho đơn {}: {}", order.getOrderCode(), e.getMessage());
         }
         order.transitionTo(OrderStatus.CONFIRMED, actorId, reasonOrDefault(reason, "Xác nhận đơn hàng"));
+    }
+
+    private void completeLocked(CustomerOrder order, UUID actorId, String reason) {
+        if (order.getPaymentMethod() == PaymentMethod.COD) {
+            payments.completePayment(order.getId(), "Thu tiền khi giao hàng - đơn " + order.getOrderCode());
+        }
+        order.transitionTo(OrderStatus.COMPLETED, actorId, reason);
+    }
+
+    // ------------------------------------------------------------------ đồng bộ từ vận đơn
+
+    /**
+     * Shipping Service báo trạng thái vận đơn (hoặc job đối soát đọc được):
+     * - đã lấy hàng / đang giao  -> đơn CONFIRMED chuyển SHIPPING;
+     * - DELIVERED                -> đơn chuyển COMPLETED (qua SHIPPING nếu cần), COD ghi nhận đã thu tiền.
+     * Trạng thái khác hoặc đơn đã ở trạng thái đích thì bỏ qua, nên gọi lại nhiều lần là an toàn.
+     * Lỗi Payment Service khi ghi nhận COD làm rollback, đơn giữ nguyên để lần đồng bộ sau thử lại.
+     */
+    @Transactional
+    public OrderResponse syncShipmentStatus(UUID orderId, String shipmentStatus) {
+        CustomerOrder order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::notFound);
+        String status = shipmentStatus == null ? "" : shipmentStatus.trim().toUpperCase();
+        switch (status) {
+            case "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY" -> {
+                if (order.getStatus() == OrderStatus.CONFIRMED) {
+                    order.transitionTo(OrderStatus.SHIPPING, null, "Đơn vị vận chuyển đã lấy hàng");
+                }
+            }
+            case "DELIVERED" -> {
+                if (order.getStatus() == OrderStatus.CONFIRMED) {
+                    order.transitionTo(OrderStatus.SHIPPING, null, "Đơn vị vận chuyển đã lấy hàng");
+                }
+                if (order.getStatus() == OrderStatus.SHIPPING) {
+                    completeLocked(order, null, "Tự động hoàn tất: vận đơn đã giao thành công");
+                }
+            }
+            default -> {
+                // WAITING_PICKUP, DELIVERY_FAILED, RETURNED...: admin tự xử lý trên đơn.
+            }
+        }
+        return OrderResponse.from(order);
+    }
+
+    /** Đơn đang chờ giao có vận đơn: job đối soát dùng khi lời báo từ Shipping Service bị lỡ. */
+    @Transactional(readOnly = true)
+    public List<UUID> findOrdersAwaitingDelivery(int page, int size) {
+        return orders.findIdsWithShipment(
+                List.of(OrderStatus.CONFIRMED, OrderStatus.SHIPPING), PageRequest.of(page, size));
     }
 
     private void ensureShipment(CustomerOrder order) {

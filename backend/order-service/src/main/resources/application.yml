@@ -58,3 +58,5 @@ order:
   shipping-fee: ${ORDER_SHIPPING_FEE:30000}
   free-shipping-threshold: ${ORDER_FREE_SHIPPING_THRESHOLD:500000}
   expiration-scan-interval-ms: ${ORDER_EXPIRATION_SCAN_MS:60000}
+  # Chu kỳ đối soát vận đơn (dự phòng khi shipping-service báo trạng thái bị lỗi)
+  shipment-sync-interval-ms: ${ORDER_SHIPMENT_SYNC_MS:300000}

@@ -1,5 +1,7 @@
 # Chạy:  cp .env.example .env   (sửa mật khẩu)   rồi   docker compose up -d --build
-# Toàn bộ hệ thống: 8 Spring Boot service + 8 PostgreSQL (database-per-service) + frontend (http://localhost:5173).
+# Toàn bộ hệ thống: API Gateway + 8 Spring Boot service + 8 PostgreSQL (database-per-service) + frontend.
+# Chỉ frontend (http://localhost:5173) và gateway (http://localhost:8080) mở ra máy host; các service còn lại
+# chỉ gọi được trong mạng nội bộ Docker.
 name: g16
 
 services:
@@ -36,10 +38,7 @@ services:
       postgres-auth:
         condition: service_healthy
     networks: [backend]
-    # Chỉ bind vào 127.0.0.1: máy khác trong mạng LAN/wifi không gọi thẳng được.
-    # Khi có API Gateway, bỏ dòng ports này — chỉ gateway được lộ ra ngoài.
-    ports:
-      - "127.0.0.1:8081:8081"
+    # Không publish port: chỉ gọi qua gateway (hoặc service khác trong mạng nội bộ).
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -86,8 +85,6 @@ services:
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports:
-      - "127.0.0.1:8082:8082"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -129,7 +126,6 @@ services:
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8083:8083"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -173,7 +169,6 @@ services:
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8084:8084"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -209,15 +204,16 @@ services:
       DB_PASSWORD: ${SHIPPING_DB_PASSWORD}
       AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
-      # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service
+      # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service.
+      # Shipping cũng dùng token này để báo trạng thái vận đơn cho order-service.
       ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
+      ORDER_SERVICE_URL: http://order-service:8088
     depends_on:
       postgres-shipping:
         condition: service_healthy
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8085:8085"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8085 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -263,7 +259,6 @@ services:
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8086:8086"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8086 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -309,7 +304,6 @@ services:
       product-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8087:8087"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8087 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -369,9 +363,37 @@ services:
       shipping-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8088:8088"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8088 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  gateway:
+    build: ./backend/gateway-service
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      USER_SERVICE_URL: http://user-service:8082
+      NOTIFICATION_SERVICE_URL: http://notification-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      SHIPPING_SERVICE_URL: http://shipping-service:8085
+      PRODUCT_SERVICE_URL: http://product-service:8086
+      CART_SERVICE_URL: http://cart-service:8087
+      ORDER_SERVICE_URL: http://order-service:8088
+    depends_on:
+      auth-service:
+        condition: service_healthy
+    networks: [backend]
+    # Cổng API duy nhất mở ra máy host (để thử bằng Postman/curl); trình duyệt gọi qua frontend /api.
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -386,7 +408,8 @@ services:
     build:
       context: ./frontend
     depends_on:
-      - auth-service
+      gateway:
+        condition: service_healthy
     networks: [backend]
     ports: ["127.0.0.1:5173:8080"]
     read_only: true

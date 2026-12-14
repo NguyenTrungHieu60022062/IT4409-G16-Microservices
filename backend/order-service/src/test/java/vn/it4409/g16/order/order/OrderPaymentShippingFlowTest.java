@@ -215,7 +215,87 @@ class OrderPaymentShippingFlowTest {
         verify(payments).cancelPayment(eq(order.getId()), anyString());
     }
 
+    // ------------------------------------------------------------------ đồng bộ từ vận đơn
+
+    @Test
+    void deliveredShipmentCompletesShippingCodOrderAndCollectsPayment() {
+        CustomerOrder order = shippingOrder(PaymentMethod.COD);
+
+        OrderResponse response = service.syncShipmentStatus(order.getId(), "DELIVERED");
+
+        assertEquals(OrderStatus.COMPLETED, response.status());
+        verify(payments).completePayment(eq(order.getId()), anyString());
+    }
+
+    @Test
+    void deliveredShipmentCompletesConfirmedPrepaidOrderViaShipping() {
+        CustomerOrder order = storedOrder(PaymentMethod.BANK_CARD);
+        order.attachShipment(UUID.randomUUID(), "SP-1");
+        order.transitionTo(OrderStatus.CONFIRMED, ADMIN, null);
+
+        service.syncShipmentStatus(order.getId(), "delivered");
+
+        assertEquals(OrderStatus.COMPLETED, order.getStatus());
+        assertEquals(List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.SHIPPING, OrderStatus.COMPLETED),
+                order.getEvents().stream().map(e -> e.getToStatus()).toList());
+        verify(payments, never()).completePayment(any(), any());
+    }
+
+    @Test
+    void pickedUpShipmentMovesConfirmedOrderToShipping() {
+        CustomerOrder order = storedOrder(PaymentMethod.COD);
+        order.attachShipment(UUID.randomUUID(), "SP-1");
+        order.transitionTo(OrderStatus.CONFIRMED, ADMIN, null);
+
+        service.syncShipmentStatus(order.getId(), "PICKED_UP");
+
+        assertEquals(OrderStatus.SHIPPING, order.getStatus());
+        verify(payments, never()).completePayment(any(), any());
+    }
+
+    @Test
+    void shipmentSyncIsIdempotentAndIgnoresOtherStatuses() {
+        CustomerOrder completed = shippingOrder(PaymentMethod.COD);
+        service.syncShipmentStatus(completed.getId(), "DELIVERED");
+        service.syncShipmentStatus(completed.getId(), "DELIVERED");
+        verify(payments).completePayment(eq(completed.getId()), anyString());
+
+        CustomerOrder failed = shippingOrder(PaymentMethod.COD);
+        service.syncShipmentStatus(failed.getId(), "DELIVERY_FAILED");
+        service.syncShipmentStatus(failed.getId(), "RETURNED");
+        assertEquals(OrderStatus.SHIPPING, failed.getStatus());
+
+        CustomerOrder pending = storedOrder(PaymentMethod.COD);
+        service.syncShipmentStatus(pending.getId(), "DELIVERED");
+        assertEquals(OrderStatus.PENDING, pending.getStatus());
+    }
+
+    @Test
+    void deliveredShipmentKeepsOrderShippingWhenCodPaymentFails() {
+        CustomerOrder order = shippingOrder(PaymentMethod.COD);
+        when(payments.completePayment(any(), any())).thenThrow(
+                ApiException.of(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_SERVICE_UNAVAILABLE", "down"));
+
+        assertThrows(ApiException.class, () -> service.syncShipmentStatus(order.getId(), "DELIVERED"));
+        assertEquals(OrderStatus.SHIPPING, order.getStatus());
+    }
+
+    @Test
+    void shipmentSyncReturns404ForUnknownOrder() {
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.syncShipmentStatus(UUID.randomUUID(), "DELIVERED"));
+        assertEquals("ORDER_NOT_FOUND", e.code());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private CustomerOrder shippingOrder(PaymentMethod method) {
+        CustomerOrder order = storedOrder(method);
+        order.attachShipment(UUID.randomUUID(), "SP-1");
+        order.transitionTo(OrderStatus.CONFIRMED, ADMIN, null);
+        order.transitionTo(OrderStatus.SHIPPING, ADMIN, null);
+        return order;
+    }
 
     private UUID stubCatalog() {
         UUID productId = UUID.randomUUID();

@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: gateway-service
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 15s
+          default-filters:
+            # Không cho client tự gửi token nội bộ (chỉ service-to-service mới dùng header này)
+            - RemoveRequestHeader=X-Internal-Service-Token
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**,/api/admin/accounts/**,/api/admin/roles/**
+            - id: user-service
+              uri: ${USER_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/users/**,/api/admin/users/**
+            - id: notification-service
+              uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/notifications/**,/api/admin/notifications/**
+            - id: payment-service
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/payments/**,/api/admin/payments/**,/api/admin/refunds/**
+            - id: shipping-service
+              uri: ${SHIPPING_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/shipping/**,/api/admin/shipments/**
+            - id: product-service
+              uri: ${PRODUCT_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/products/**,/api/categories/**
+            - id: cart-service
+              uri: ${CART_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/cart,/api/cart/**
+            - id: order-service
+              uri: ${ORDER_SERVICE_URL:http://localhost:8088}
+              predicates:
+                - Path=/api/orders/**,/api/admin/orders/**
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

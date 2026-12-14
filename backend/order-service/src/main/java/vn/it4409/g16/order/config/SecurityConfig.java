@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -21,6 +22,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -28,12 +30,30 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /**
  * Xác thực JWT RS256 qua JWKS của Auth Service (giống payment/shipping/cart).
  * /api/admin/** yêu cầu role ADMIN; còn lại chỉ cần đăng nhập.
+ * /internal/** dành cho service khác (shipping-service), xác thực bằng X-Internal-Service-Token.
  */
 @Configuration
 @EnableConfigurationProperties(OrderProperties.class)
 public class SecurityConfig {
 
     @Bean
+    @Order(1)
+    SecurityFilterChain internalApi(HttpSecurity http, OrderProperties props) throws Exception {
+        return http
+                .securityMatcher("/internal/**")
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .httpBasic(basic -> basic.disable())
+                .formLogin(form -> form.disable())
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasAuthority(InternalTokenFilter.AUTHORITY))
+                .addFilterBefore(new InternalTokenFilter(props.internalServiceToken()),
+                        AnonymousAuthenticationFilter.class)
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain api(HttpSecurity http, JwtAuthenticationConverter converter) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
