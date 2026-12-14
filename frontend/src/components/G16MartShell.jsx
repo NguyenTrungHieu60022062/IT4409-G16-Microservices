@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   authApi,
   ensureAuthUser,
@@ -10,6 +10,7 @@ import {
 } from "../api/authClient.js";
 import "../styles/g16mart.css";
 import "../styles/auth.css";
+import "../styles/pages.css";
 
 export default function G16MartShell({ children, currentAccountPage = false }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -166,14 +167,14 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
             Tất cả danh mục
           </Link>
           <div className="main-nav">
-            <Link to="/products">Cửa hàng</Link>
-            <Link to="/shipping">Tra cứu vận đơn</Link>
+            <NavLink to="/products">Cửa hàng</NavLink>
+            <NavLink to="/shipping">Tra cứu vận đơn</NavLink>
             {currentUser && (
               <>
-                <Link to="/cart">Giỏ hàng</Link>
-                <Link to="/orders">Đơn hàng</Link>
-                <Link to="/payments">Thanh toán</Link>
-                <Link to="/notifications">Thông báo</Link>
+                <NavLink to="/cart">Giỏ hàng</NavLink>
+                <NavLink to="/orders">Đơn hàng</NavLink>
+                <NavLink to="/payments">Thanh toán</NavLink>
+                <NavLink to="/notifications">Thông báo</NavLink>
               </>
             )}
           </div>
