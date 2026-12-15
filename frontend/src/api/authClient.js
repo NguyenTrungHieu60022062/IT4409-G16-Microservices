@@ -205,6 +205,9 @@ async function request(baseUrl, path, { method = "GET", body, auth = true, inclu
   if (auth && !token) {
     token = await refreshSession();
   }
+  if (auth && !token) {
+    throw new ApiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập để sử dụng dịch vụ này.");
+  }
 
   const doCall = async (bearerToken) => {
     const headers = { Accept: "application/json", ...(extraHeaders || {}) };
@@ -244,6 +247,13 @@ async function request(baseUrl, path, { method = "GET", body, auth = true, inclu
 // ===================================================================== Auth API (:8081)
 
 export const authApi = {
+  providers() {
+    return request(AUTH_BASE, "/api/auth/providers", {
+      method: "GET",
+      auth: false,
+    });
+  },
+
   register(email, password) {
     return request(AUTH_BASE, "/api/auth/register", {
       method: "POST",
@@ -253,10 +263,61 @@ export const authApi = {
     });
   },
 
+  sendGmailCode(email) {
+    return request(AUTH_BASE, "/api/auth/gmail/send-code", {
+      method: "POST",
+      body: { email },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
+  async loginWithGmailCode(email, code, rememberMe) {
+    const data = await request(AUTH_BASE, "/api/auth/gmail/verify-code", {
+      method: "POST",
+      body: { email, code, rememberMe: Boolean(rememberMe) },
+      auth: false,
+      includeCredentials: true,
+    });
+    setAccessToken(data?.accessToken || null);
+    await this.me().catch(() => null);
+    return data;
+  },
+
+  verifyEmail(email, code) {
+    return request(AUTH_BASE, "/api/auth/verify-email", {
+      method: "POST",
+      body: { email, code },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
+  resendVerification(email) {
+    return request(AUTH_BASE, "/api/auth/resend-verification", {
+      method: "POST",
+      body: { email },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
   async login(email, password, rememberMe) {
     const data = await request(AUTH_BASE, "/api/auth/login", {
       method: "POST",
       body: { email, password, rememberMe: Boolean(rememberMe) },
+      auth: false,
+      includeCredentials: true,
+    });
+    setAccessToken(data?.accessToken || null);
+    await this.me().catch(() => null);
+    return data;
+  },
+
+  async loginWithGoogle(credential, rememberMe) {
+    const data = await request(AUTH_BASE, "/api/auth/google", {
+      method: "POST",
+      body: { credential, rememberMe: Boolean(rememberMe) },
       auth: false,
       includeCredentials: true,
     });
@@ -335,13 +396,20 @@ export const userApi = {
     return request(USER_BASE, "/api/users/me", { method: "GET", auth: true });
   },
 
-  updateProfile({ fullName, phone, dob }) {
+  updateProfile({ fullName, phone, dob, birthYear, gender, address }) {
+    const parsedYear =
+      birthYear !== undefined && birthYear !== null && String(birthYear).trim() !== ""
+        ? Number.parseInt(String(birthYear), 10)
+        : null;
     return request(USER_BASE, "/api/users/me", {
       method: "PUT",
       body: {
         fullName: fullName?.trim() ? fullName.trim() : null,
         phone: phone?.trim() ? phone.trim() : null,
         dob: dob || null,
+        birthYear: Number.isFinite(parsedYear) ? parsedYear : null,
+        gender: gender || null,
+        address: address?.trim() ? address.trim() : null,
       },
       auth: true,
     });
@@ -606,7 +674,7 @@ export function evaluatePassword(rawPassword, rawEmail = "") {
     const atIdx = normalizedEmail.indexOf("@");
     const localPart = atIdx >= 0 ? normalizedEmail.slice(0, atIdx) : normalizedEmail;
     if (lower === normalizedEmail || (localPart.length >= 4 && lower.includes(localPart))) {
-      return { score: 1, label: "Mật khẩu không được chứa email của bạn.", valid: false };
+      return { score: 1, label: "Mật khẩu không được chứa tên tài khoản của bạn.", valid: false };
     }
   }
 
