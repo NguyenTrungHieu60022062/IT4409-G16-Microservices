@@ -52,16 +52,31 @@ public final class UserDtos {
             @Pattern(regexp = PHONE_VN_REGEX, message = "Số điện thoại không hợp lệ (VD: 0912345678).")
             String phone,
             @Past(message = "Ngày sinh phải ở quá khứ.")
-            LocalDate dob) {
+            LocalDate dob,
+            Integer birthYear,
+            Profile.Gender gender,
+            @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự.")
+            @Pattern(regexp = ADDRESS_REGEX, message = "Địa chỉ chứa ký tự không hợp lệ.")
+            String address) {
         public ProfileRequest {
             fullName = clean(fullName);
             phone = normalizePhone(phone);
+            address = clean(address);
         }
     }
 
-    public record ProfileResponse(String fullName, String phone, LocalDate dob, Instant updatedAt) {
+    public record ProfileResponse(
+            String fullName,
+            String phone,
+            LocalDate dob,
+            Integer birthYear,
+            Profile.Gender gender,
+            String address,
+            Instant updatedAt) {
         public static ProfileResponse of(Profile p) {
-            return new ProfileResponse(p.getFullName(), p.getPhone(), p.getDob(), p.getUpdatedAt());
+            Integer year = p.getBirthYear() != null ? p.getBirthYear() : (p.getDob() != null ? p.getDob().getYear() : null);
+            return new ProfileResponse(p.getFullName(), p.getPhone(), p.getDob(), year,
+                    p.getGender(), p.getAddress(), p.getUpdatedAt());
         }
     }
 

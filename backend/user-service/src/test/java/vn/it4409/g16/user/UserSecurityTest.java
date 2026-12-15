@@ -179,7 +179,17 @@ class UserSecurityTest {
                         Map.of("fullName", "  Nguyễn   Văn An ", "phone", "+84 912.345.678", "dob", "2002-05-20")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value("Nguyễn Văn An"))
-                .andExpect(jsonPath("$.phone").value("0912345678"));
+                .andExpect(jsonPath("$.phone").value("0912345678"))
+                .andExpect(jsonPath("$.birthYear").value(2002));
+
+        mvc.perform(withJson(put("/api/users/me"), t,
+                        Map.of("fullName", "Nguyễn Thị Bình", "phone", "0988112233",
+                                "birthYear", 2004, "gender", "FEMALE",
+                                "address", "Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.birthYear").value(2004))
+                .andExpect(jsonPath("$.gender").value("FEMALE"))
+                .andExpect(jsonPath("$.address").value("Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội"));
     }
 
     @Test
