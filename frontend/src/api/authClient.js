@@ -137,7 +137,7 @@ function toApiError(res, payload) {
     return new ApiError(
       res.status,
       "SERVICE_UNAVAILABLE",
-      "Không kết nối được tới Backend. Kiểm tra các service :8081–:8088 đã chạy chưa."
+      `Máy chủ tạm thời không phản hồi (HTTP ${res.status}). Hệ thống có thể đang khởi động, vui lòng thử lại sau ít phút.`
     );
   }
 
@@ -157,7 +157,7 @@ async function rawFetch(url, options) {
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081–:8088)."
+      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng, hoặc kiểm tra frontend và API Gateway (:8080) đã chạy chưa."
     );
   }
 }
@@ -244,7 +244,7 @@ async function request(baseUrl, path, { method = "GET", body, auth = true, inclu
   return payload;
 }
 
-// ===================================================================== Auth API (:8081)
+// ===================================================================== Auth API (/api/auth)
 
 export const authApi = {
   providers() {
@@ -389,7 +389,7 @@ export const authApi = {
   },
 };
 
-// ===================================================================== User API (:8082)
+// ===================================================================== User API (/api/users)
 
 export const userApi = {
   getProfile() {

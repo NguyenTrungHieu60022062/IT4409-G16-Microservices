@@ -124,7 +124,7 @@ export default function Account() {
           type: "error",
           message:
             profileRes.reason?.message ||
-            "Không tải được hồ sơ cá nhân từ User Service (:8082).",
+            "Không tải được hồ sơ cá nhân từ máy chủ. Vui lòng thử lại sau.",
         });
       }
 
@@ -135,7 +135,7 @@ export default function Account() {
           type: "error",
           message:
             addressesRes.reason?.message ||
-            "Không tải được sổ địa chỉ từ User Service (:8082).",
+            "Không tải được sổ địa chỉ từ máy chủ. Vui lòng thử lại sau.",
         });
       }
 
