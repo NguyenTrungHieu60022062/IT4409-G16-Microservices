@@ -18,10 +18,13 @@ import vn.it4409.g16.auth.user.UserAccount;
 public final class AuthDtos {
     private AuthDtos() {}
 
+    /** Cho phép cả tên tài khoản tự đặt (chữ, số, . _ -) lẫn địa chỉ email (@). */
+    public static final String ACCOUNT_REGEX = "^[a-zA-Z0-9._@+\\-]+$";
+
     public record RegisterRequest(
-            @NotBlank(message = "Vui lòng nhập email.")
-            @Email(message = "Email không hợp lệ.")
-            @Size(max = 254, message = "Email quá dài.")
+            @NotBlank(message = "Vui lòng nhập tên tài khoản.")
+            @Size(min = 3, max = 254, message = "Tên tài khoản phải từ 3 đến 254 ký tự.")
+            @Pattern(regexp = ACCOUNT_REGEX, message = "Tên tài khoản chỉ gồm chữ cái không dấu, chữ số và các ký tự . _ - @")
             String email,
             @NotNull(message = "Vui lòng nhập mật khẩu.")
             @Size(max = 512, message = "Mật khẩu quá dài.")
@@ -32,8 +35,8 @@ public final class AuthDtos {
     }
 
     public record LoginRequest(
-            @NotBlank(message = "Vui lòng nhập email.")
-            @Size(max = 254, message = "Email quá dài.")
+            @NotBlank(message = "Vui lòng nhập tên tài khoản.")
+            @Size(max = 254, message = "Tên tài khoản quá dài.")
             String email,
             @NotNull(message = "Vui lòng nhập mật khẩu.")
             @Size(max = 512, message = "Mật khẩu quá dài.")
@@ -44,8 +47,70 @@ public final class AuthDtos {
         }
     }
 
+    public record GoogleLoginRequest(
+            @NotBlank(message = "Thiếu mã xác thực từ Google.")
+            @Size(max = 4096, message = "Mã xác thực từ Google quá dài.")
+            String credential,
+            boolean rememberMe) {}
+
+    public record GmailCodeSendRequest(
+            @NotBlank(message = "Vui lòng nhập địa chỉ Gmail.")
+            @Email(message = "Địa chỉ Gmail không hợp lệ.")
+            @Size(max = 254, message = "Địa chỉ Gmail quá dài.")
+            @Pattern(
+                    regexp = "(?i)^[a-z0-9._%+\\-]+@(gmail\\.com|googlemail\\.com)$",
+                    message = "Vui lòng sử dụng địa chỉ @gmail.com.")
+            String email) {
+        public GmailCodeSendRequest {
+            email = email == null ? null : email.trim();
+        }
+    }
+
+    public record GmailCodeLoginRequest(
+            @NotBlank(message = "Vui lòng nhập địa chỉ Gmail.")
+            @Email(message = "Địa chỉ Gmail không hợp lệ.")
+            @Size(max = 254, message = "Địa chỉ Gmail quá dài.")
+            @Pattern(
+                    regexp = "(?i)^[a-z0-9._%+\\-]+@(gmail\\.com|googlemail\\.com)$",
+                    message = "Vui lòng sử dụng địa chỉ @gmail.com.")
+            String email,
+            @NotBlank(message = "Vui lòng nhập mã xác nhận.")
+            @Pattern(regexp = "\\d{6}", message = "Mã xác nhận gồm đúng 6 chữ số.")
+            String code,
+            boolean rememberMe) {
+        public GmailCodeLoginRequest {
+            email = email == null ? null : email.trim();
+            code = code == null ? null : code.trim();
+        }
+    }
+
+    public record AuthProvidersResponse(String googleClientId, boolean smtpConfigured) {}
+
+    public record VerifyEmailRequest(
+            @NotBlank(message = "Vui lòng nhập email.")
+            @Email(message = "Email không hợp lệ.")
+            @Size(max = 254, message = "Email quá dài.")
+            String email,
+            @NotBlank(message = "Vui lòng nhập mã xác nhận.")
+            @Pattern(regexp = "\\d{6}", message = "Mã xác nhận gồm đúng 6 chữ số.")
+            String code) {
+        public VerifyEmailRequest {
+            email = email == null ? null : email.trim();
+            code = code == null ? null : code.trim();
+        }
+    }
+
+    public record ResendVerificationRequest(
+            @NotBlank(message = "Vui lòng nhập email.")
+            @Email(message = "Email không hợp lệ.")
+            @Size(max = 254, message = "Email quá dài.")
+            String email) {
+        public ResendVerificationRequest {
+            email = email == null ? null : email.trim();
+        }
+    }
+
     public record ChangePasswordRequest(
-            @NotNull(message = "Vui lòng nhập mật khẩu hiện tại.")
             @Size(max = 512, message = "Mật khẩu quá dài.")
             String currentPassword,
             @NotNull(message = "Vui lòng nhập mật khẩu mới.")
@@ -63,6 +128,9 @@ public final class AuthDtos {
             String email,
             String role,
             List<String> permissions,
+            boolean emailVerified,
+            boolean passwordSet,
+            boolean googleLinked,
             Instant createdAt,
             Instant passwordChangedAt) {}
 
@@ -80,9 +148,10 @@ public final class AuthDtos {
 
     public record ErrorResponse(String code, String message, List<String> details) {}
 
-    public record AccountResponse(UUID id, String email, String role, String status, Instant createdAt) {
+    public record AccountResponse(UUID id, String email, String role, String status, boolean emailVerified, Instant createdAt) {
         public static AccountResponse of(UserAccount u) {
-            return new AccountResponse(u.getId(), u.getEmail(), u.getRole(), u.getStatus().name(), u.getCreatedAt());
+            return new AccountResponse(u.getId(), u.getEmail(), u.getRole(), u.getStatus().name(),
+                    u.isEmailVerified(), u.getCreatedAt());
         }
     }
 

@@ -48,6 +48,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- Gửi email mã xác nhận đăng ký qua Gmail SMTP (STARTTLS) -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-mail</artifactId>
+    </dependency>
 
     <!-- Migration schema có phiên bản (không để Hibernate tự sinh bảng) -->
     <dependency>

@@ -67,7 +67,7 @@ public class PasswordPolicy {
         if (email != null) {
             String local = email.contains("@") ? email.substring(0, email.indexOf('@')) : email;
             if (lower.equals(email) || (local.length() >= 4 && lower.contains(local))) {
-                errors.add("Mật khẩu không được chứa email của bạn.");
+                errors.add("Mật khẩu không được chứa tên tài khoản hoặc email của bạn.");
             }
         }
         if (!errors.isEmpty()) {

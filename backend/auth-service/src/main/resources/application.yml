@@ -13,6 +13,21 @@ spring:
     deserialization:
       # Gửi trường lạ (vd "role":"ADMIN") -> 400 thay vì lặng lẽ bỏ qua. Chống mass assignment.
       fail-on-unknown-properties: true
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 server:
   port: ${PORT:8081}
@@ -41,6 +56,8 @@ auth:
   remember-me-ttl: 30d            # phiên CÓ tick "Ghi nhớ đăng nhập"
   refresh-reuse-grace: 10s        # 2 tab refresh cùng lúc trong khoảng này -> 409, không coi là bị đánh cắp
   allowed-origins: ${AUTH_ALLOWED_ORIGINS:http://localhost:5173}
+  frontend-url: ${AUTH_FRONTEND_URL:http://localhost:5173}
+  require-email-verification: ${AUTH_REQUIRE_EMAIL_VERIFICATION:false}
   # Tạo ADMIN đầu tiên (chỉ khi chưa có admin). Đặt tạm khi khởi động lần đầu rồi xoá. Xem AdminBootstrap.
   bootstrap-admin-email: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:}
   cookie:
@@ -59,6 +76,15 @@ auth:
     login-per-minute: 10
     register-per-hour: 10
     refresh-per-minute: 30
+    verify-per-minute: 10
+  verification:
+    code-ttl: 15m
+    resend-cooldown: 60s
+    max-attempts: 5
+    from-address: ${MAIL_FROM:${MAIL_USERNAME:no-reply@g16mart.local}}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    jwk-set-uri: ${GOOGLE_JWK_SET_URI:https://www.googleapis.com/oauth2/v3/certs}
 
 logging:
   level:

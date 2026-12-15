@@ -16,6 +16,7 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.servlet.http.Cookie;
@@ -31,6 +32,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,11 +45,18 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.it4409.g16.auth.ExternalAuthService.GoogleVerifier;
+import vn.it4409.g16.auth.ExternalAuthService.MailGateway;
+import vn.it4409.g16.auth.ExternalAuthService.NimbusGoogleVerifier;
 import vn.it4409.g16.auth.audit.AuditRepository;
+import vn.it4409.g16.auth.config.AuthProperties;
+import vn.it4409.g16.auth.security.ClientInfo;
 import vn.it4409.g16.auth.security.RateLimiter;
 import vn.it4409.g16.auth.web.ApiException;
 
@@ -55,13 +64,44 @@ import vn.it4409.g16.auth.web.ApiException;
  * Mỗi test là một "bài tự tấn công" trong kế hoạch: ta đóng vai kẻ tấn công và khẳng định hệ thống
  * chặn được. Chạy: ./mvnw test
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "auth.require-email-verification=false",
+        "auth.google.client-id=test-google-client-id.apps.googleusercontent.com",
+        "auth.rate-limit.verify-per-minute=1000"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuthSecurityTest {
 
     static final String ORIGIN = "http://localhost:5173";
     static final String GOOD_PASSWORD = "ca-phe-sang-thu-hai-2026";
+    static final String GOOGLE_CLIENT_ID = "test-google-client-id.apps.googleusercontent.com";
+    static final RSAKey GOOGLE_TEST_KEY;
+    static final RSAKey ATTACKER_GOOGLE_KEY;
+
+    static {
+        try {
+            GOOGLE_TEST_KEY = new RSAKeyGenerator(2048).keyID("google-kid-1").generate();
+            ATTACKER_GOOGLE_KEY = new RSAKeyGenerator(2048).keyID("evil-kid-1").generate();
+        } catch (Exception e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    record SentMail(String email, String code, String verifyLink) {}
+
+    static class RecordingMailSender implements MailGateway {
+        private final Map<String, SentMail> outbox = new ConcurrentHashMap<>();
+
+        @Override
+        public void sendVerificationEmail(String toEmail, String code, String verifyLink, Duration ttl) {
+            outbox.put(ClientInfo.normalizeEmail(toEmail), new SentMail(toEmail, code, verifyLink));
+        }
+
+        SentMail lastFor(String email) {
+            return outbox.get(ClientInfo.normalizeEmail(email));
+        }
+    }
 
     static class MutableClock extends Clock {
         private volatile Instant now = Instant.now();
@@ -78,6 +118,26 @@ class AuthSecurityTest {
         MutableClock testClock() {
             return new MutableClock();
         }
+
+        @Bean
+        @Primary
+        RecordingMailSender testMailSender() {
+            return new RecordingMailSender();
+        }
+
+        @Bean
+        @Primary
+        GoogleVerifier testGoogleVerifier(AuthProperties props, Clock clock) {
+            return new NimbusGoogleVerifier(props, clock, () -> {
+                try {
+                    return NimbusJwtDecoder.withPublicKey(GOOGLE_TEST_KEY.toRSAPublicKey())
+                            .signatureAlgorithm(SignatureAlgorithm.RS256)
+                            .build();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        }
     }
 
     @Autowired MockMvc mvc;
@@ -87,6 +147,8 @@ class AuthSecurityTest {
     @Autowired AuditRepository auditLog;
     @Autowired vn.it4409.g16.auth.token.RefreshTokenService refreshService;
     @Autowired vn.it4409.g16.auth.user.UserRepository userRepo;
+    @Autowired ExternalAuthService emailVerification;
+    @Autowired RecordingMailSender mailOutbox;
     @Autowired JdbcTemplate jdbc;
 
     // ------------------------------------------------------------------ helpers
@@ -133,6 +195,19 @@ class AuthSecurityTest {
     @Nested
     @DisplayName("Đăng ký & mật khẩu")
     class Registration {
+
+        @Test
+        @DisplayName("Đăng ký bằng tên tài khoản bất kỳ (không cần @gmail.com) -> đăng nhập ngay được")
+        void usernameWithoutAtSymbolCanRegisterAndLoginImmediately() throws Exception {
+            String username = "khachhang_" + UUID.randomUUID().toString().substring(0, 8);
+            register(username, GOOD_PASSWORD);
+            MvcResult res = login(username, GOOD_PASSWORD, false);
+            assertThat(res.getResponse().getStatus()).isEqualTo(200);
+            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken(res)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").value(username))
+                    .andExpect(jsonPath("$.role").value("CUSTOMER"));
+        }
 
         @Test
         @DisplayName("Đăng ký rồi đăng nhập: nhận access token + cookie HttpOnly/Secure/SameSite=Strict")
@@ -834,6 +909,224 @@ class AuthSecurityTest {
             } catch (org.springframework.dao.DataIntegrityViolationException expected) {
                 assertThat(userRepo.findById(user.id()).orElseThrow().getRole()).isEqualTo("CUSTOMER");
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Xác thực email Gmail (OTP) & Đăng nhập bằng Google (OIDC)")
+    class EmailAndGoogleAuth {
+
+        String signGoogleToken(RSAKey signingKey, String issuer, String audience,
+                               String sub, String email, boolean verified, Instant exp) throws Exception {
+            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                    .issuer(issuer)
+                    .audience(audience)
+                    .subject(sub)
+                    .issueTime(Date.from(clock.instant()))
+                    .expirationTime(Date.from(exp))
+                    .claim("email", email)
+                    .claim("email_verified", verified)
+                    .claim("name", "Nguyen Van Test")
+                    .build();
+            SignedJWT jwt = new SignedJWT(
+                    new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(),
+                    claims);
+            jwt.sign(new RSASSASigner(signingKey));
+            return jwt.serialize();
+        }
+
+        @Test
+        @DisplayName("Luồng xác nhận email Gmail: chặn đăng nhập trước khi nhập OTP, chống lộ tài khoản khi sai mật khẩu, mở khoá sau khi xác nhận")
+        void emailVerificationLifecycle() throws Exception {
+            String email = "gmail-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+            register(email, GOOD_PASSWORD);
+
+            SentMail sent = mailOutbox.lastFor(email);
+            assertThat(sent).isNotNull();
+            assertThat(sent.code()).matches("\\d{6}");
+            assertThat(sent.verifyLink()).contains("verify=1").contains("code=" + sent.code());
+
+            // DB chỉ lưu băm SHA-256 trên cột verification_code_hash, không bao giờ lưu mã OTP gốc
+            String storedHash = jdbc.queryForObject(
+                    "SELECT verification_code_hash FROM users WHERE email = ?",
+                    String.class, email);
+            assertThat(storedHash).hasSize(64).isNotEqualTo(sent.code());
+
+            emailVerification.setVerificationRequired(true);
+            try {
+                // Sai mật khẩu -> vẫn trả 401 INVALID_CREDENTIALS (KHÔNG trả EMAIL_NOT_VERIFIED để chống dò email)
+                mvc.perform(jsonPost("/api/auth/login", new Login(email, "mat-khau-sai-12345", false)))
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+
+                // Đúng mật khẩu nhưng chưa xác nhận email -> 403 EMAIL_NOT_VERIFIED
+                mvc.perform(jsonPost("/api/auth/login", new Login(email, GOOD_PASSWORD, false)))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+                // Xác nhận đúng mã 6 chữ số -> 200 OK
+                mvc.perform(jsonPost("/api/auth/verify-email", Map.of("email", email, "code", sent.code())))
+                        .andExpect(status().isOk());
+
+                // Đăng nhập thành công và /me báo emailVerified = true
+                MvcResult loggedIn = login(email, GOOD_PASSWORD, false);
+                assertThat(loggedIn.getResponse().getStatus()).isEqualTo(200);
+                mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken(loggedIn)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.emailVerified").value(true))
+                        .andExpect(jsonPath("$.passwordSet").value(true));
+            } finally {
+                emailVerification.setVerificationRequired(false);
+            }
+        }
+
+        @Test
+        @DisplayName("Chống brute-force mã OTP 6 chữ số (tối đa 5 lần sai) và kiểm soát cooldown gửi lại mã (60 giây)")
+        void otpBruteForceAndResendCooldown() throws Exception {
+            String email = "otp-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+            register(email, GOOD_PASSWORD);
+            String firstCode = mailOutbox.lastFor(email).code();
+            String wrongCode = firstCode.equals("000000") ? "999999" : "000000";
+
+            for (int i = 0; i < 5; i++) {
+                mvc.perform(jsonPost("/api/auth/verify-email", Map.of("email", email, "code", wrongCode)))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_VERIFICATION_CODE"));
+            }
+
+            // Lần thứ 6: kể cả nhập đúng mã gốc cũng bị từ chối vì mã đã bị huỷ sau 5 lần đoán sai
+            mvc.perform(jsonPost("/api/auth/verify-email", Map.of("email", email, "code", firstCode)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_VERIFICATION_CODE"));
+
+            // Gửi lại ngay lập tức (< 60s) -> 429 RESEND_TOO_SOON kèm Retry-After
+            mvc.perform(jsonPost("/api/auth/resend-verification", Map.of("email", email)))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                    .andExpect(jsonPath("$.code").value("RESEND_TOO_SOON"));
+
+            // Sau 61 giây -> gửi lại thành công mã mới, mã mới xác thực được ngay
+            clock.advance(Duration.ofSeconds(61));
+            mvc.perform(jsonPost("/api/auth/resend-verification", Map.of("email", email)))
+                    .andExpect(status().isAccepted());
+            String secondCode = mailOutbox.lastFor(email).code();
+            mvc.perform(jsonPost("/api/auth/verify-email", Map.of("email", email, "code", secondCode)))
+                    .andExpect(status().isOk());
+            assertThat(userRepo.findByEmail(email).orElseThrow().isEmailVerified()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Đăng nhập bằng Google: tự tạo tài khoản CUSTOMER đã xác thực, cho phép đặt mật khẩu sau, chặn đăng nhập mật khẩu rỗng")
+        void googleLoginCreatesAccountAndAllowsSettingPassword() throws Exception {
+            String email = "guser-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+            String sub = "google-sub-" + UUID.randomUUID().toString().substring(0, 12);
+            String idToken = signGoogleToken(GOOGLE_TEST_KEY, "https://accounts.google.com",
+                    GOOGLE_CLIENT_ID, sub, email, true, clock.instant().plusSeconds(300));
+
+            MvcResult res = mvc.perform(jsonPost("/api/auth/google",
+                            Map.of("credential", idToken, "rememberMe", true)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                    .andReturn();
+            assertThat(refreshCookie(res)).isNotNull();
+
+            String token = accessToken(res);
+            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").value(email))
+                    .andExpect(jsonPath("$.role").value("CUSTOMER"))
+                    .andExpect(jsonPath("$.emailVerified").value(true))
+                    .andExpect(jsonPath("$.passwordSet").value(false))
+                    .andExpect(jsonPath("$.googleLinked").value(true));
+
+            // Tài khoản chưa có mật khẩu -> thử đăng nhập bằng mật khẩu bất kỳ trả 401 an toàn (không NPE)
+            assertThat(login(email, GOOD_PASSWORD, false).getResponse().getStatus()).isEqualTo(401);
+
+            // Thiết lập mật khẩu lần đầu cho tài khoản Google
+            clock.advance(Duration.ofSeconds(2));
+            mvc.perform(jsonPost("/api/auth/change-password", new ChangePw("", GOOD_PASSWORD))
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isNoContent());
+
+            assertThat(login(email, GOOD_PASSWORD, false).getResponse().getStatus()).isEqualTo(200);
+        }
+
+        @Test
+        @DisplayName("Đăng nhập / Đăng ký nhanh bằng Gmail OTP 6 chữ số (không cần GOOGLE_CLIENT_ID)")
+        void gmailQuickLoginOtpFlow() throws Exception {
+            // Từ chối địa chỉ không phải @gmail.com
+            mvc.perform(jsonPost("/api/auth/gmail/send-code", Map.of("email", "khach@yahoo.com")))
+                    .andExpect(status().isBadRequest());
+
+            String gmail = "quick-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+            mvc.perform(jsonPost("/api/auth/gmail/send-code", Map.of("email", gmail)))
+                    .andExpect(status().isAccepted());
+
+            SentMail sent = mailOutbox.lastFor(gmail);
+            assertThat(sent).isNotNull();
+            assertThat(sent.code()).matches("\\d{6}");
+
+            // Sai mã -> 401
+            String wrong = sent.code().equals("000000") ? "111111" : "000000";
+            mvc.perform(jsonPost("/api/auth/gmail/verify-code",
+                            Map.of("email", gmail, "code", wrong, "rememberMe", false)))
+                    .andExpect(status().isUnauthorized());
+
+            // Đúng mã -> tự kích hoạt tài khoản CUSTOMER đã xác thực và cấp phiên đăng nhập ngay
+            MvcResult res = mvc.perform(jsonPost("/api/auth/gmail/verify-code",
+                            Map.of("email", gmail, "code", sent.code(), "rememberMe", true)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                    .andReturn();
+            assertThat(refreshCookie(res)).isNotNull();
+
+            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken(res)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").value(gmail))
+                    .andExpect(jsonPath("$.emailVerified").value(true))
+                    .andExpect(jsonPath("$.passwordSet").value(false));
+        }
+
+        @Test
+        @DisplayName("Đăng nhập bằng Google chặn token giả mạo chữ ký, sai client_id (aud), sai issuer, hết hạn hoặc email chưa xác minh")
+        void googleLoginRejectsInvalidTokens() throws Exception {
+            String email = "attack-" + UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
+            Instant future = clock.instant().plusSeconds(300);
+
+            // 1. Ký bằng khoá RSA giả của kẻ tấn công
+            String badSig = signGoogleToken(ATTACKER_GOOGLE_KEY, "https://accounts.google.com",
+                    GOOGLE_CLIENT_ID, "sub-1", email, true, future);
+            mvc.perform(jsonPost("/api/auth/google", Map.of("credential", badSig, "rememberMe", false)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+
+            // 2. Token thật của ứng dụng khác (sai audience)
+            String wrongAud = signGoogleToken(GOOGLE_TEST_KEY, "https://accounts.google.com",
+                    "other-app.apps.googleusercontent.com", "sub-2", email, true, future);
+            mvc.perform(jsonPost("/api/auth/google", Map.of("credential", wrongAud, "rememberMe", false)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+
+            // 3. Sai issuer
+            String wrongIss = signGoogleToken(GOOGLE_TEST_KEY, "https://evil-idp.example",
+                    GOOGLE_CLIENT_ID, "sub-3", email, true, future);
+            mvc.perform(jsonPost("/api/auth/google", Map.of("credential", wrongIss, "rememberMe", false)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+
+            // 4. Token hết hạn
+            String expired = signGoogleToken(GOOGLE_TEST_KEY, "https://accounts.google.com",
+                    GOOGLE_CLIENT_ID, "sub-4", email, true, clock.instant().minusSeconds(120));
+            mvc.perform(jsonPost("/api/auth/google", Map.of("credential", expired, "rememberMe", false)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_GOOGLE_TOKEN"));
+
+            // 5. Email trên Google chưa verified
+            String unverified = signGoogleToken(GOOGLE_TEST_KEY, "https://accounts.google.com",
+                    GOOGLE_CLIENT_ID, "sub-5", email, false, future);
+            mvc.perform(jsonPost("/api/auth/google", Map.of("credential", unverified, "rememberMe", false)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("GOOGLE_EMAIL_UNVERIFIED"));
         }
     }
 }

@@ -24,11 +24,15 @@ public record ClientInfo(String ip, String userAgent) {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** "nguyenvana@gmail.com" -> "ng***@gmail.com" — dùng cho log/audit để không lộ PII. */
+    /** "nguyenvana@gmail.com" -> "ng***@gmail.com"; "danh162" -> "da***" — dùng cho log/audit để không lộ PII. */
     public static String maskEmail(String email) {
-        if (email == null) return null;
+        if (email == null || email.isBlank()) return "***";
         int at = email.indexOf('@');
-        if (at <= 0) return "***";
+        if (at < 0) {
+            String shown = email.length() <= 2 ? email.substring(0, 1) : email.substring(0, 2);
+            return shown + "***";
+        }
+        if (at == 0) return "***";
         String local = email.substring(0, at);
         String shown = local.length() <= 2 ? local.substring(0, 1) : local.substring(0, 2);
         String masked = shown + "***" + email.substring(at);
