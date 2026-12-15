@@ -77,6 +77,14 @@ cp .env.example .env
 
 Điền các thông tin cần thiết vào `.env`, bao gồm mật khẩu database, `ORDER_SERVICE_TOKEN` và `USER_PII_KEY`.
 
+Các biến `MAIL_*` (Gmail SMTP) là tuỳ chọn. Nếu để trống, auth-service vẫn khởi động và healthy, chỉ là email xác nhận / mã OTP không được gửi thật mà được in ra log:
+
+```bash
+docker compose logs auth-service | grep DEV-MAIL
+```
+
+Muốn gửi mail thật thì điền `MAIL_USERNAME` (địa chỉ Gmail) và `MAIL_PASSWORD` (App Password 16 ký tự của Gmail).
+
 Có thể tạo giá trị ngẫu nhiên bằng:
 
 ```bash

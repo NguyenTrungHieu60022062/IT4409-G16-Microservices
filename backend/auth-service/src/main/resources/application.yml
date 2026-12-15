@@ -47,6 +47,12 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    mail:
+      # Không cho /actuator/health phụ thuộc vào Gmail SMTP: khi chưa điền MAIL_PASSWORD (chạy dev)
+      # hoặc SMTP tạm lỗi, auth-service vẫn UP để các service khác khởi động được.
+      # Việc gửi mail khi chưa cấu hình SMTP sẽ chỉ in mã OTP ra log ([DEV-MAIL]).
+      enabled: ${MANAGEMENT_HEALTH_MAIL_ENABLED:false}
 
 auth:
   issuer: ${AUTH_ISSUER:g16-auth-service}
