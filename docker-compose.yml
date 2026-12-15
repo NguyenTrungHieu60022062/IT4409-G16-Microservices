@@ -29,8 +29,16 @@ services:
       DB_USER: auth
       DB_PASSWORD: ${AUTH_DB_PASSWORD}
       AUTH_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      AUTH_FRONTEND_URL: ${AUTH_FRONTEND_URL:-http://localhost:5173}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       # Khoá ký JWT cố định (khuyên dùng): bỏ comment 2 mục "secrets" bên dưới và dòng này.
       # AUTH_JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt_private_key
     # secrets: [jwt_private_key]

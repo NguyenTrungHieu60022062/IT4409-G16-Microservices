@@ -16,17 +16,16 @@ public class UserAccount {
 
     public enum Status { ACTIVE, DISABLED }
 
-    /** UUID ngẫu nhiên thay vì số tăng dần: không đoán được id kế tiếp, không lộ số lượng người dùng. */
     @Id
     private UUID id;
 
     @Column(nullable = false, unique = true, length = 254)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    /** Có thể NULL đối với tài khoản tạo qua Google OAuth2 chưa đặt mật khẩu riêng. */
+    @Column(name = "password_hash")
     private String passwordHash;
 
-    /** Mã role (khoá ngoại sang bảng roles). Mỗi tài khoản đúng MỘT role. */
     @Column(nullable = false, length = 20)
     private String role;
 
@@ -34,19 +33,38 @@ public class UserAccount {
     @Column(nullable = false, length = 20)
     private Status status;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "google_sub", unique = true, length = 64)
+    private String googleSub;
+
+    @Column(name = "verification_code_hash", length = 64)
+    private String verificationCodeHash;
+
+    @Column(name = "verification_attempts", nullable = false)
+    private int verificationAttempts;
+
+    @Column(name = "verification_sent_at")
+    private Instant verificationSentAt;
+
+    @Column(name = "verification_expires_at")
+    private Instant verificationExpiresAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt;
 
-    /** Lần gần nhất role/trạng thái bị đổi. Token cấp trước mốc này không còn được Auth chấp nhận. */
     @Column(name = "authz_changed_at")
     private Instant authzChangedAt;
 
     protected UserAccount() {}
 
-    /** Role luôn là CUSTOMER khi đăng ký — không bao giờ lấy role từ dữ liệu client gửi lên. */
     public static UserAccount newCustomer(String email, String passwordHash, Instant now) {
         UserAccount u = new UserAccount();
         u.id = UUID.randomUUID();
@@ -54,6 +72,22 @@ public class UserAccount {
         u.passwordHash = passwordHash;
         u.role = Role.CUSTOMER;
         u.status = Status.ACTIVE;
+        u.emailVerified = false;
+        u.createdAt = now;
+        u.passwordChangedAt = now;
+        return u;
+    }
+
+    public static UserAccount newGoogleCustomer(String email, String googleSub, Instant now) {
+        UserAccount u = new UserAccount();
+        u.id = UUID.randomUUID();
+        u.email = email;
+        u.passwordHash = null;
+        u.role = Role.CUSTOMER;
+        u.status = Status.ACTIVE;
+        u.emailVerified = true;
+        u.emailVerifiedAt = now;
+        u.googleSub = googleSub;
         u.createdAt = now;
         u.passwordChangedAt = now;
         return u;
@@ -64,15 +98,58 @@ public class UserAccount {
         this.passwordChangedAt = now;
     }
 
-    /** Băm lại với tham số mới mà KHÔNG coi là "đổi mật khẩu" (không vô hiệu hoá phiên). */
     public void rehash(String newHash) {
         this.passwordHash = newHash;
     }
 
-    /** Chỉ gọi từ AdminService (đã kiểm quyền role:assign) hoặc AdminBootstrap. */
+    public void issueVerificationCode(String codeHash, Instant now, Instant expiresAt) {
+        this.verificationCodeHash = codeHash;
+        this.verificationAttempts = 0;
+        this.verificationSentAt = now;
+        this.verificationExpiresAt = expiresAt;
+    }
+
+    public boolean hasActiveVerificationCode(Instant now, int maxAttempts) {
+        return verificationCodeHash != null
+                && verificationExpiresAt != null
+                && now.isBefore(verificationExpiresAt)
+                && verificationAttempts < maxAttempts;
+    }
+
+    public void recordFailedVerificationAttempt(int maxAttempts) {
+        this.verificationAttempts++;
+        if (this.verificationAttempts >= maxAttempts) {
+            this.verificationCodeHash = null;
+            this.verificationExpiresAt = null;
+        }
+    }
+
+    public void clearVerificationCode() {
+        this.verificationCodeHash = null;
+        this.verificationExpiresAt = null;
+    }
+
+    public void markEmailVerified(Instant now) {
+        this.emailVerified = true;
+        if (this.emailVerifiedAt == null) {
+            this.emailVerifiedAt = now;
+        }
+        this.verificationCodeHash = null;
+        this.verificationExpiresAt = null;
+        this.verificationAttempts = 0;
+    }
+
+    public void linkGoogle(String sub, Instant now) {
+        this.googleSub = sub;
+        markEmailVerified(now);
+    }
+
     public void assignRole(String roleCode, Instant now) {
         this.role = roleCode;
         this.authzChangedAt = now;
+        if (Role.ADMIN.equals(roleCode)) {
+            markEmailVerified(now);
+        }
     }
 
     public void changeStatus(Status newStatus, Instant now) {
@@ -81,12 +158,21 @@ public class UserAccount {
     }
 
     public boolean isActive() { return status == Status.ACTIVE; }
+    public boolean hasPassword() { return passwordHash != null && !passwordHash.isBlank(); }
+    public boolean isEmailVerified() { return emailVerified; }
+    public boolean isGoogleLinked() { return googleSub != null && !googleSub.isBlank(); }
 
     public UUID getId() { return id; }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
     public String getRole() { return role; }
     public Status getStatus() { return status; }
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+    public String getGoogleSub() { return googleSub; }
+    public String getVerificationCodeHash() { return verificationCodeHash; }
+    public int getVerificationAttempts() { return verificationAttempts; }
+    public Instant getVerificationSentAt() { return verificationSentAt; }
+    public Instant getVerificationExpiresAt() { return verificationExpiresAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getPasswordChangedAt() { return passwordChangedAt; }
     public Instant getAuthzChangedAt() { return authzChangedAt; }
