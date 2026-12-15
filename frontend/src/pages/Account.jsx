@@ -64,8 +64,9 @@ export default function Account() {
 
   // Dữ liệu tài khoản & hồ sơ
   const [me, setMe] = useState(null);
-  const [savedProfile, setSavedProfile] = useState({ fullName: "", phone: "", dob: "" });
-  const [profileForm, setProfileForm] = useState({ fullName: "", phone: "", dob: "" });
+  const EMPTY_PROFILE = { fullName: "", phone: "", dob: "", birthYear: "", gender: "", address: "" };
+  const [savedProfile, setSavedProfile] = useState(EMPTY_PROFILE);
+  const [profileForm, setProfileForm] = useState(EMPTY_PROFILE);
   const [profileAlert, setProfileAlert] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -112,6 +113,9 @@ export default function Account() {
           fullName: profileRes.value.fullName || "",
           phone: profileRes.value.phone || "",
           dob: profileRes.value.dob || "",
+          birthYear: profileRes.value.birthYear ? String(profileRes.value.birthYear) : "",
+          gender: profileRes.value.gender || "",
+          address: profileRes.value.address || "",
         };
         setSavedProfile(nextProfile);
         setProfileForm(nextProfile);
@@ -190,6 +194,16 @@ export default function Account() {
       return;
     }
 
+    const maxYear = new Date().getFullYear() - 13;
+    const yearStr = String(profileForm.birthYear || "").trim();
+    if (yearStr && (!/^\d{4}$/.test(yearStr) || Number(yearStr) < 1900 || Number(yearStr) > maxYear)) {
+      setProfileAlert({
+        type: "error",
+        message: `Năm sinh không hợp lệ (phải từ 1900 đến ${maxYear}).`,
+      });
+      return;
+    }
+
     setSavingProfile(true);
     try {
       const updated = await userApi.updateProfile(profileForm);
@@ -197,6 +211,9 @@ export default function Account() {
         fullName: updated?.fullName || "",
         phone: updated?.phone || "",
         dob: updated?.dob || "",
+        birthYear: updated?.birthYear ? String(updated.birthYear) : "",
+        gender: updated?.gender || "",
+        address: updated?.address || "",
       };
       setSavedProfile(next);
       setProfileForm(next);
@@ -223,6 +240,7 @@ export default function Account() {
       ...EMPTY_ADDRESS,
       receiver: savedProfile.fullName || "",
       phone: savedProfile.phone || "",
+      line1: savedProfile.address || "",
       isDefault: addresses.length === 0,
     });
     setDialogAlert(null);
@@ -354,7 +372,8 @@ export default function Account() {
     e.preventDefault();
     setSecurityAlert(null);
 
-    if (!pwForm.currentPassword) {
+    const requiresCurrentPw = me?.passwordSet !== false;
+    if (requiresCurrentPw && !pwForm.currentPassword) {
       setSecurityAlert({ type: "error", message: "Vui lòng nhập mật khẩu hiện tại." });
       return;
     }
@@ -365,7 +384,7 @@ export default function Account() {
       });
       return;
     }
-    if (pwForm.newPassword === pwForm.currentPassword) {
+    if (requiresCurrentPw && pwForm.newPassword === pwForm.currentPassword) {
       setSecurityAlert({
         type: "error",
         message: "Mật khẩu mới phải khác mật khẩu hiện tại.",
@@ -382,20 +401,23 @@ export default function Account() {
 
     setChangingPassword(true);
     try {
-      await authApi.changePassword(pwForm.currentPassword, pwForm.newPassword);
+      await authApi.changePassword(
+        requiresCurrentPw ? pwForm.currentPassword : "",
+        pwForm.newPassword
+      );
       navigate("/login", {
         replace: true,
         state: {
           email: me?.email || "",
           message:
-            "Đổi mật khẩu thành công. Mọi phiên đăng nhập cũ đã được thu hồi, vui lòng đăng nhập lại.",
+            "Cập nhật mật khẩu thành công. Mọi phiên đăng nhập cũ đã được thu hồi, vui lòng đăng nhập lại.",
           alertType: "success",
         },
       });
     } catch (err) {
       setSecurityAlert({
         type: "error",
-        message: err?.message || "Không thể đổi mật khẩu.",
+        message: err?.message || "Không thể cập nhật mật khẩu.",
         details: err?.details,
       });
     } finally {
@@ -523,9 +545,17 @@ export default function Account() {
                   <div className="email" id="side-email">
                     {me.email}
                   </div>
-                  <span className="role-badge">
-                    {me.role === "ADMIN" ? "ADMIN" : "CUSTOMER"}
-                  </span>
+                  <div className="badge-row">
+                    <span className="role-badge">
+                      {me.role === "ADMIN" ? "ADMIN" : "CUSTOMER"}
+                    </span>
+                    {me.emailVerified && (
+                      <span className="verified-badge">✓ Đã xác thực</span>
+                    )}
+                    {me.googleLinked && (
+                      <span className="role-badge">Google</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -587,10 +617,10 @@ export default function Account() {
 
                 <form id="profile-form" noValidate onSubmit={handleProfileSubmit}>
                   <div className="field">
-                    <label htmlFor="pf-email">Email đăng nhập</label>
-                    <input id="pf-email" name="email" type="email" value={me.email} readOnly />
+                    <label htmlFor="pf-email">Tên tài khoản / Email đăng nhập</label>
+                    <input id="pf-email" name="email" type="text" value={me.email} readOnly />
                     <span className="hint">
-                      Email dùng để đăng nhập và không thể thay đổi tại đây.
+                      Tên tài khoản dùng để đăng nhập và không thể thay đổi tại đây.
                     </span>
                   </div>
 
@@ -608,6 +638,42 @@ export default function Account() {
                       }
                       placeholder="Nguyễn Văn A"
                     />
+                  </div>
+
+                  <div className="field-row">
+                    <div className="field">
+                      <label htmlFor="pf-birthyear">Năm sinh</label>
+                      <input
+                        id="pf-birthyear"
+                        name="birthYear"
+                        type="number"
+                        inputMode="numeric"
+                        min={1900}
+                        max={new Date().getFullYear() - 13}
+                        value={profileForm.birthYear}
+                        onChange={(e) =>
+                          setProfileForm((prev) => ({ ...prev, birthYear: e.target.value }))
+                        }
+                        placeholder="VD: 2004"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="pf-gender">Giới tính</label>
+                      <select
+                        id="pf-gender"
+                        name="gender"
+                        value={profileForm.gender}
+                        onChange={(e) =>
+                          setProfileForm((prev) => ({ ...prev, gender: e.target.value }))
+                        }
+                      >
+                        <option value="">— Chọn giới tính —</option>
+                        <option value="MALE">Nam</option>
+                        <option value="FEMALE">Nữ</option>
+                        <option value="OTHER">Khác</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div className="field-row">
@@ -630,7 +696,7 @@ export default function Account() {
                     </div>
 
                     <div className="field">
-                      <label htmlFor="pf-dob">Ngày sinh</label>
+                      <label htmlFor="pf-dob">Ngày sinh chi tiết (tuỳ chọn)</label>
                       <input
                         id="pf-dob"
                         name="dob"
@@ -638,11 +704,32 @@ export default function Account() {
                         min="1900-01-01"
                         autoComplete="bday"
                         value={profileForm.dob}
-                        onChange={(e) =>
-                          setProfileForm((prev) => ({ ...prev, dob: e.target.value }))
-                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setProfileForm((prev) => ({
+                            ...prev,
+                            dob: val,
+                            birthYear: val ? val.slice(0, 4) : prev.birthYear,
+                          }));
+                        }}
                       />
                     </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="pf-address">Địa chỉ</label>
+                    <input
+                      id="pf-address"
+                      name="address"
+                      type="text"
+                      autoComplete="street-address"
+                      maxLength={255}
+                      value={profileForm.address}
+                      onChange={(e) =>
+                        setProfileForm((prev) => ({ ...prev, address: e.target.value }))
+                      }
+                      placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố"
+                    />
                   </div>
 
                   <div className="form-actions">
@@ -763,36 +850,45 @@ export default function Account() {
 
                 <AlertBox id="security-alert" alert={securityAlert} />
 
-                <h3 className="section-title">Đổi mật khẩu</h3>
+                <h3 className="section-title">
+                  {me.passwordSet === false ? "Thiết lập mật khẩu riêng" : "Đổi mật khẩu"}
+                </h3>
+                {me.passwordSet === false && (
+                  <p className="hint" style={{ marginBottom: "16px", display: "block" }}>
+                    Tài khoản của bạn được tạo qua Google (Gmail). Bạn có thể thiết lập thêm mật khẩu riêng dưới đây nếu muốn đăng nhập bằng cả tên tài khoản + mật khẩu.
+                  </p>
+                )}
                 <form id="password-form" noValidate onSubmit={handlePasswordChange}>
-                  <input type="email" name="username" autoComplete="username" value={me.email} readOnly hidden />
+                  <input type="text" name="username" autoComplete="username" value={me.email} readOnly hidden />
 
-                  <div className="field">
-                    <label htmlFor="sec-current">Mật khẩu hiện tại</label>
-                    <div className="pw-wrap">
-                      <input
-                        id="sec-current"
-                        name="currentPassword"
-                        type={showPw.current ? "text" : "password"}
-                        autoComplete="current-password"
-                        maxLength={128}
-                        required
-                        value={pwForm.currentPassword}
-                        onChange={(e) =>
-                          setPwForm((prev) => ({ ...prev, currentPassword: e.target.value }))
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="pw-toggle"
-                        aria-label={showPw.current ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                        aria-pressed={showPw.current}
-                        onClick={() => setShowPw((prev) => ({ ...prev, current: !prev.current }))}
-                      >
-                        {showPw.current ? "ẨN" : "HIỆN"}
-                      </button>
+                  {me.passwordSet !== false && (
+                    <div className="field">
+                      <label htmlFor="sec-current">Mật khẩu hiện tại</label>
+                      <div className="pw-wrap">
+                        <input
+                          id="sec-current"
+                          name="currentPassword"
+                          type={showPw.current ? "text" : "password"}
+                          autoComplete="current-password"
+                          maxLength={128}
+                          required
+                          value={pwForm.currentPassword}
+                          onChange={(e) =>
+                            setPwForm((prev) => ({ ...prev, currentPassword: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="pw-toggle"
+                          aria-label={showPw.current ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                          aria-pressed={showPw.current}
+                          onClick={() => setShowPw((prev) => ({ ...prev, current: !prev.current }))}
+                        >
+                          {showPw.current ? "ẨN" : "HIỆN"}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div className="field-row">
                     <div className="field">
