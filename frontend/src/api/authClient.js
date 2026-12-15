@@ -594,8 +594,8 @@ export const orderApi = {
    * items bỏ trống/undefined -> đặt toàn bộ giỏ hàng. idempotencyKey giữ nguyên khi bấm đặt lại
    * để không tạo đơn trùng.
    */
-  create({ receiverName, receiverPhone, shippingAddress, note, items }, idempotencyKey) {
-    const body = { receiverName, receiverPhone, shippingAddress, note: note || null };
+  create({ receiverName, receiverPhone, shippingAddress, note, paymentMethod, items }, idempotencyKey) {
+    const body = { receiverName, receiverPhone, shippingAddress, note: note || null, paymentMethod: paymentMethod || null };
     if (items && items.length > 0) body.items = items;
     return request(ORDER_BASE, "/api/orders", {
       method: "POST",

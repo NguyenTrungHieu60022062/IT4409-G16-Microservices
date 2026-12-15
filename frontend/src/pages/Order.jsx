@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import G16MartShell from "../components/G16MartShell.jsx";
-import { authApi, orderApi } from "../api/authClient.js";
+import { authApi, cartApi, orderApi, productApi } from "../api/authClient.js";
 
 const STATUS_LABELS = {
   PENDING: "Chờ xác nhận",
@@ -28,7 +28,6 @@ const PAYMENT_LABELS = {
   BANK_CARD: "Thẻ ngân hàng",
 };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY_FORM = { receiverName: "", receiverPhone: "", shippingAddress: "", note: "", paymentMethod: "COD" };
 
 const money = (value) =>
@@ -39,11 +38,17 @@ const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUU
 
 export default function Order() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromCart = searchParams.get("from") === "cart";
   const [me, setMe] = useState(null);
   const [orders, setOrders] = useState([]);
   const [detail, setDetail] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [source, setSource] = useState("manual"); // "manual" | "cart"
+  // Đi từ nút "Tiến hành đặt hàng" ở giỏ hàng -> mặc định đặt toàn bộ giỏ.
+  const [source, setSource] = useState(fromCart ? "cart" : "manual"); // "manual" | "cart"
+  const [cart, setCart] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [productsError, setProductsError] = useState("");
   const [rows, setRows] = useState([{ productId: "", quantity: 1 }]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [query, setQuery] = useState("");
@@ -80,6 +85,38 @@ export default function Order() {
     },
     [me?.role, statusFilter, goLogin]
   );
+
+  const loadCart = useCallback(async () => {
+    try {
+      setCart(await cartApi.get());
+    } catch {
+      setCart(null);
+    }
+  }, []);
+
+  // Danh sách sản phẩm để chọn theo tên (API giới hạn 50/trang).
+  const loadProducts = useCallback(async () => {
+    setProductsError("");
+    try {
+      const all = [];
+      for (let page = 0; page < 20; page += 1) {
+        const res = await productApi.list({ page, size: 50, sortBy: "name", direction: "asc" });
+        all.push(...(res?.items || []));
+        if (page + 1 >= (res?.totalPages || 0)) break;
+      }
+      setProducts(all);
+    } catch (err) {
+      setProductsError(err.message || "Không tải được danh sách sản phẩm.");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCart();
+    loadProducts();
+  }, [loadCart, loadProducts]);
+
+  const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const cartItems = cart?.items || [];
 
   useEffect(() => {
     document.title = "Đơn hàng | G16-Mart";
@@ -124,20 +161,28 @@ export default function Order() {
 
     let items;
     if (source === "manual") {
-      items = rows
-        .filter((row) => row.productId.trim() !== "")
-        .map((row) => ({ productId: row.productId.trim(), quantity: Number(row.quantity) }));
-      if (items.length === 0) {
-        setError("Thêm ít nhất một sản phẩm, hoặc chọn đặt từ giỏ hàng.");
+      const chosen = rows
+        .filter((row) => row.productId !== "")
+        .map((row) => ({ productId: row.productId, quantity: Number(row.quantity) }));
+      if (chosen.length === 0) {
+        setError("Chọn ít nhất một sản phẩm, hoặc chọn đặt từ giỏ hàng.");
         return;
       }
-      const bad = items.find((item) => !UUID_RE.test(item.productId));
-      if (bad) {
-        setError(`Mã sản phẩm không hợp lệ: ${bad.productId}`);
-        return;
-      }
-      if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1)) {
+      if (chosen.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1)) {
         setError("Số lượng phải là số nguyên từ 1 trở lên.");
+        return;
+      }
+      // Cùng một sản phẩm chọn ở nhiều dòng -> gộp số lượng.
+      const merged = new Map();
+      chosen.forEach((item) => merged.set(item.productId, (merged.get(item.productId) || 0) + item.quantity));
+      items = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
+    } else {
+      if (cartItems.length === 0) {
+        setError("Giỏ hàng đang trống. Thêm sản phẩm vào giỏ hoặc chọn sản phẩm thủ công.");
+        return;
+      }
+      if (cart?.hasIssues) {
+        setError("Giỏ có sản phẩm hết hàng hoặc vượt tồn kho. Hãy điều chỉnh giỏ hàng trước khi đặt.");
         return;
       }
     }
@@ -164,7 +209,7 @@ export default function Order() {
             ? "đơn sẽ tự hết hạn nếu chưa được xác nhận."
             : "cần thanh toán trước khi đơn được xác nhận, nếu không đơn sẽ tự hết hạn.")
       );
-      await load();
+      await Promise.all([load(), loadCart()]);
     } catch (err) {
       if (err.status === 401) goLogin();
       else setError([err.message, ...(err.details || [])].filter(Boolean).join(" "));
@@ -358,21 +403,70 @@ export default function Order() {
             <div className="field">
               <label htmlFor="order-source">Sản phẩm trong đơn</label>
               <select id="order-source" value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="manual">Nhập mã sản phẩm</option>
-                <option value="cart">Đặt toàn bộ giỏ hàng hiện tại</option>
+                <option value="cart">Đặt toàn bộ giỏ hàng hiện tại ({cart?.totalQuantity || 0} sản phẩm)</option>
+                <option value="manual">Chọn sản phẩm</option>
               </select>
             </div>
+
+            {source === "cart" &&
+              (cartItems.length === 0 ? (
+                <p className="muted">Giỏ hàng đang trống. Hãy thêm sản phẩm ở Cửa hàng, hoặc chọn "Chọn sản phẩm".</p>
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Sản phẩm</th>
+                        <th>Đơn giá</th>
+                        <th>SL</th>
+                        <th>Thành tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cartItems.map((it) => (
+                        <tr key={it.id}>
+                          <td>
+                            {it.available ? it.name : <em>Sản phẩm không còn được bán</em>}
+                            {it.available && it.exceedsStock && <small className="orange"> · chỉ còn {it.availableQuantity}</small>}
+                            {it.available && !it.inStock && <small className="red"> · hết hàng</small>}
+                          </td>
+                          <td className="price">{it.available ? money(it.unitPrice) : "—"}</td>
+                          <td>{it.quantity}</td>
+                          <td className="price">{it.available ? money(it.lineTotal) : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p>
+                    Tạm tính: <strong>{money(cart?.subtotal)}</strong> (phí vận chuyển tính khi tạo đơn)
+                  </p>
+                </div>
+              ))}
+
+            {source === "manual" && productsError && (
+              <div className="alert alert--error" role="alert">{productsError}</div>
+            )}
 
             {source === "manual" &&
               rows.map((row, index) => (
                 <div className="field-row" key={index}>
                   <div className="field">
-                    <label htmlFor={`product-${index}`}>Mã sản phẩm (UUID)</label>
-                    <input
+                    <label htmlFor={`product-${index}`}>Sản phẩm</label>
+                    <select
                       id={`product-${index}`}
                       value={row.productId}
                       onChange={(e) => updateRow(index, { productId: e.target.value })}
-                    />
+                    >
+                      <option value="">— Chọn sản phẩm —</option>
+                      {row.productId && !productById.has(row.productId) && (
+                        <option value={row.productId}>Sản phẩm không còn trong danh sách</option>
+                      )}
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {money(p.price)}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="field">
                     <label htmlFor={`qty-${index}`}>Số lượng</label>

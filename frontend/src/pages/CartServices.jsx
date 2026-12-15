@@ -89,7 +89,7 @@ export default function CartService() {
             <div className="cart-line"><span>Phí vận chuyển</span><span>Tính khi đặt hàng</span></div>
             <div className="cart-line is-total"><span>Tổng</span><span>{money(cart?.subtotal)}</span></div>
             {cart?.hasIssues && <div className="alert alert--error" role="alert">Giỏ có sản phẩm hết hàng hoặc vượt tồn kho. Hãy điều chỉnh trước khi đặt hàng.</div>}
-            <button className="btn btn--indigo" disabled={cart?.hasIssues} onClick={() => navigate("/orders")}>Tiến hành đặt hàng</button>
+            <button className="btn btn--indigo" disabled={cart?.hasIssues} onClick={() => navigate("/orders?from=cart")}>Tiến hành đặt hàng</button>
             <Link to="/products" className="btn btn--ghost">Tiếp tục mua sắm</Link>
           </aside>
         </div>}
