@@ -161,7 +161,7 @@ export default function Register() {
             replace: true,
             state: {
               message:
-                "Tài khoản đã được tạo! Hãy kiểm tra User Service (:8082) đã chạy chưa rồi lưu lại hồ sơ cá nhân.",
+                "Tài khoản đã được tạo! Chưa lưu được hồ sơ cá nhân, vui lòng thử lưu lại sau ít phút.",
             },
           });
           return;
