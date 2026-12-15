@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   authApi,
@@ -57,9 +57,9 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
             Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
           </span>
           <span className="links">
-            <Link to="/shipping">Tra cứu vận đơn</Link>
             {currentUser ? (
               <>
+                <Link to="/shipping">Tra cứu vận đơn</Link>
                 <Link to="/account">
                   {currentUser.email} ({currentUser.role})
                 </Link>
@@ -69,6 +69,7 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
               </>
             ) : (
               <>
+                <Link to="/products">Danh sách hàng hóa</Link>
                 <Link to="/login">Đăng nhập</Link>
                 <Link to="/register">Đăng ký</Link>
               </>
@@ -168,12 +169,12 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
           </Link>
           <div className="main-nav">
             <NavLink to="/products">Cửa hàng</NavLink>
-            <NavLink to="/shipping">Tra cứu vận đơn</NavLink>
             {currentUser && (
               <>
                 <NavLink to="/cart">Giỏ hàng</NavLink>
                 <NavLink to="/orders">Đơn hàng</NavLink>
                 <NavLink to="/payments">Thanh toán</NavLink>
+                <NavLink to="/shipping">Tra cứu vận đơn</NavLink>
                 <NavLink to="/notifications">Thông báo</NavLink>
               </>
             )}
@@ -198,12 +199,12 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
           </button>
         </div>
         <Link to="/products" onClick={() => setDrawerOpen(false)}>Cửa hàng sản phẩm</Link>
-        <Link to="/shipping" onClick={() => setDrawerOpen(false)}>Tra cứu vận đơn</Link>
         {currentUser ? (
           <>
             <Link to="/cart" onClick={() => setDrawerOpen(false)}>Giỏ hàng</Link>
             <Link to="/orders" onClick={() => setDrawerOpen(false)}>Đơn hàng</Link>
             <Link to="/payments" onClick={() => setDrawerOpen(false)}>Thanh toán</Link>
+            <Link to="/shipping" onClick={() => setDrawerOpen(false)}>Tra cứu vận đơn</Link>
             <Link to="/notifications" onClick={() => setDrawerOpen(false)}>Thông báo</Link>
             <Link to="/account" onClick={() => setDrawerOpen(false)}>Tài khoản ({currentUser.role})</Link>
             <button type="button" className="drawer-logout" onClick={handleQuickLogout}>
@@ -271,5 +272,345 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
         </div>
       </footer>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Google & Gmail Quick Auth Button
+
+const ENV_GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "").trim();
+let gisScriptPromise = null;
+let providersCachePromise = null;
+
+function fetchProvidersOnce() {
+  if (!providersCachePromise) {
+    providersCachePromise = authApi
+      .providers()
+      .catch(() => ({ googleClientId: "", smtpConfigured: false }));
+  }
+  return providersCachePromise;
+}
+
+function loadGoogleIdentityScript() {
+  if (typeof window === "undefined") return Promise.reject(new Error("SSR"));
+  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id);
+  if (gisScriptPromise) return gisScriptPromise;
+
+  gisScriptPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.google?.accounts?.id));
+      existing.addEventListener("error", () => reject(new Error("Không tải được Google Identity Services.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      if (window.google?.accounts?.id) resolve(window.google.accounts.id);
+      else reject(new Error("Không khởi tạo được Google Identity Services."));
+    };
+    script.onerror = () => {
+      gisScriptPromise = null;
+      reject(new Error("Không kết nối được tới dịch vụ đăng nhập Google."));
+    };
+    document.head.appendChild(script);
+  });
+
+  return gisScriptPromise;
+}
+
+export function GoogleSignInButton({
+  rememberMe = false,
+  onSuccess,
+  onError,
+  label = "Tiếp tục với Google (Gmail)",
+  disabled = false,
+}) {
+  const containerRef = useRef(null);
+  const rememberRef = useRef(rememberMe);
+  const onSuccessRef = useRef(onSuccess);
+  const onErrorRef = useRef(onError);
+
+  const [googleClientId, setGoogleClientId] = useState(ENV_GOOGLE_CLIENT_ID);
+  const [busy, setBusy] = useState(false);
+  const [sdkReady, setSdkReady] = useState(false);
+
+  // Luồng Đăng nhập / Đăng ký nhanh bằng mã xác nhận 6 số gửi tới Gmail (hoạt động ngay không cần OAuth Client ID)
+  const [gmailOpen, setGmailOpen] = useState(false);
+  const [gmailStep, setGmailStep] = useState("email"); // "email" | "code"
+  const [gmailAddress, setGmailAddress] = useState("");
+  const [gmailCode, setGmailCode] = useState("");
+  const [gmailNotice, setGmailNotice] = useState("");
+  const [gmailError, setGmailError] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => { rememberRef.current = rememberMe; }, [rememberMe]);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+    onErrorRef.current = onError;
+  }, [onSuccess, onError]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setInterval(() => setCooldown((s) => (s > 1 ? s - 1 : 0)), 1000);
+    return () => clearInterval(t);
+  }, [cooldown]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchProvidersOnce().then((info) => {
+      if (!cancelled && !ENV_GOOGLE_CLIENT_ID && info?.googleClientId) {
+        setGoogleClientId(info.googleClientId.trim());
+      }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!googleClientId) return undefined;
+    let cancelled = false;
+
+    loadGoogleIdentityScript()
+      .then((googleId) => {
+        if (cancelled || !googleId || !containerRef.current) return;
+        googleId.initialize({
+          client_id: googleClientId,
+          callback: async (response) => {
+            if (!response?.credential) return;
+            setBusy(true);
+            try {
+              await authApi.loginWithGoogle(response.credential, rememberRef.current);
+              onSuccessRef.current?.();
+            } catch (err) {
+              onErrorRef.current?.(err?.message || "Đăng nhập bằng Google không thành công.");
+            } finally {
+              setBusy(false);
+            }
+          },
+        });
+        containerRef.current.innerHTML = "";
+        googleId.renderButton(containerRef.current, {
+          type: "standard",
+          theme: "outline",
+          size: "large",
+          text: "continue_with",
+          shape: "rectangular",
+          width: Math.min(380, containerRef.current.parentElement?.clientWidth || 360),
+          locale: "vi",
+        });
+        setSdkReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setGoogleClientId("");
+      });
+
+    return () => { cancelled = true; };
+  }, [googleClientId]);
+
+  async function handleSendGmailCode(e) {
+    if (e) e.preventDefault();
+    setGmailError("");
+    setGmailNotice("");
+    const trimmed = gmailAddress.trim().toLowerCase();
+    if (!/^[a-z0-9._%+\-]+@(gmail\.com|googlemail\.com)$/i.test(trimmed)) {
+      setGmailError("Vui lòng nhập đúng địa chỉ @gmail.com của bạn.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await authApi.sendGmailCode(trimmed);
+      setGmailAddress(trimmed);
+      setGmailCode("");
+      setGmailStep("code");
+      setCooldown(60);
+      setGmailNotice(res?.message || "Đã gửi mã xác nhận 6 chữ số tới hộp thư Gmail của bạn.");
+    } catch (err) {
+      if (err?.retryAfter) {
+        setCooldown(err.retryAfter);
+        setGmailStep("code");
+      }
+      setGmailError(err?.message || "Không thể gửi mã xác nhận Gmail lúc này.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerifyGmailCode(e) {
+    e.preventDefault();
+    setGmailError("");
+    const cleaned = gmailCode.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setGmailError("Vui lòng nhập đủ mã xác nhận gồm 6 chữ số.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await authApi.loginWithGmailCode(gmailAddress.trim(), cleaned, rememberRef.current);
+      onSuccessRef.current?.();
+    } catch (err) {
+      setGmailError(err?.message || "Mã xác nhận không đúng hoặc đã hết hạn.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (gmailOpen) {
+    return (
+      <div className="otp-box">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+          <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+            </svg>
+            <span>Tiếp tục nhanh bằng Gmail</span>
+          </h3>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setGmailOpen(false);
+              setGmailError("");
+              setGmailNotice("");
+            }}
+          >
+            Đóng ✕
+          </button>
+        </div>
+
+        {gmailError && (
+          <div className="alert alert--error" role="alert" style={{ marginBottom: "12px" }}>
+            {gmailError}
+          </div>
+        )}
+        {gmailNotice && (
+          <div className="alert alert--info" role="status" style={{ marginBottom: "12px" }}>
+            {gmailNotice}
+          </div>
+        )}
+
+        {gmailStep === "email" ? (
+          <form onSubmit={handleSendGmailCode} noValidate>
+            <p>
+              Nhập địa chỉ <strong>@gmail.com</strong> của bạn. Hệ thống sẽ gửi mã xác nhận 6 chữ số để đăng nhập hoặc tự động tạo tài khoản ngay (không cần mật khẩu).
+            </p>
+            <div className="field">
+              <label htmlFor="quick-gmail-input">Địa chỉ Gmail</label>
+              <input
+                id="quick-gmail-input"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                maxLength={254}
+                placeholder="ten-cua-ban@gmail.com"
+                value={gmailAddress}
+                onChange={(e) => {
+                  setGmailAddress(e.target.value);
+                  if (gmailError) setGmailError("");
+                }}
+                autoFocus
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn--indigo btn--block" disabled={busy}>
+              {busy ? "Đang gửi mã xác nhận…" : "Nhận mã xác nhận qua Gmail →"}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyGmailCode} noValidate>
+            <p>
+              Nhập mã gồm 6 chữ số cho <strong>{gmailAddress}</strong>:
+            </p>
+            <div className="field">
+              <label htmlFor="quick-gmail-otp">Mã xác nhận 6 chữ số</label>
+              <input
+                id="quick-gmail-otp"
+                className="otp-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="000000"
+                value={gmailCode}
+                onChange={(e) => {
+                  setGmailCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  if (gmailError) setGmailError("");
+                }}
+                autoFocus
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn--indigo btn--block" disabled={busy}>
+              {busy ? "Đang xác nhận…" : "Xác nhận & Vào cửa hàng ngay →"}
+            </button>
+            <div className="otp-actions">
+              <button
+                type="button"
+                className="link"
+                disabled={busy || cooldown > 0}
+                onClick={() => handleSendGmailCode()}
+              >
+                {cooldown > 0 ? `Gửi lại mã sau ${cooldown}s` : "Gửi lại mã mới"}
+              </button>
+              <button
+                type="button"
+                className="link"
+                disabled={busy}
+                onClick={() => {
+                  setGmailStep("email");
+                  setGmailError("");
+                  setGmailNotice("");
+                }}
+              >
+                Đổi Gmail khác
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  }
+
+  if (googleClientId) {
+    return (
+      <div className="google-gis-wrap" aria-busy={busy}>
+        <div ref={containerRef} className="google-gis-target" />
+        {!sdkReady && (
+          <button type="button" className="google-btn" disabled>
+            Đang tải đăng nhập Google…
+          </button>
+        )}
+        <button
+          type="button"
+          className="link"
+          style={{ marginTop: "8px", fontSize: "12px" }}
+          onClick={() => setGmailOpen(true)}
+        >
+          Hoặc nhận mã đăng nhập 6 chữ số qua Gmail
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="google-btn"
+      disabled={disabled || busy}
+      onClick={() => setGmailOpen(true)}
+    >
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+      </svg>
+      <span>{label}</span>
+    </button>
   );
 }
