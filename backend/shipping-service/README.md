@@ -1,76 +1,85 @@
-# Shipping Service
+# DỊCH VỤ VẬN CHUYỂN (SHIPPING SERVICE)
 
-## 1. Introduction
+## 1. Giới thiệu
 
-Shipping Service is a microservice in the G16-Mart e-commerce system. It manages shipment information, delivery status, and shipment tracking.
+Shipping Service là một dịch vụ vi mô (Microservice) trong hệ thống thương mại điện tử G16-Mart. Dịch vụ này chịu trách nhiệm quản lý thông tin vận chuyển, trạng thái giao hàng và hỗ trợ theo dõi quá trình vận chuyển đơn hàng.
 
-Main functions:
-- Create shipment records.
-- View shipments.
-- Track shipments using tracking codes.
-- Update shipment delivery status.
-- Store shipment status history.
+Các chức năng chính bao gồm:
 
-## 2. Technologies
+- Tạo thông tin vận chuyển cho đơn hàng.
+- Xem danh sách các đơn vận chuyển.
+- Theo dõi đơn hàng thông qua mã vận đơn.
+- Cập nhật trạng thái giao hàng.
+- Lưu trữ lịch sử thay đổi trạng thái vận chuyển.
 
-- Java
-- Spring Boot
-- Spring Security
-- JWT authentication
-- PostgreSQL
-- Maven
+## 2. Công nghệ sử dụng
 
-## 3. Main APIs
+- Java.
+- Spring Boot.
+- Spring Security.
+- Xác thực bằng JWT (JSON Web Token).
+- PostgreSQL.
+- Maven.
 
-| Method | Endpoint | Description |
+## 3. Các API chính
+
+| Phương thức | Endpoint | Mô tả |
 |---|---|---|
-| GET | `/api/shipping/me` | Get shipments of the current customer |
-| GET | `/api/admin/shipments` | Get all shipments |
-| GET | `/api/shipping/me/{id}` | Get a shipment by ID |
-| GET | `/api/shipping/track/{trackingCode}` | Track a shipment |
-| POST | `/api/admin/shipments` | Create a shipment |
-| PATCH | `/api/admin/shipments/{id}/status` | Update shipment status |
+| GET | `/api/shipping/me` | Lấy danh sách đơn vận chuyển của khách hàng hiện tại. |
+| GET | `/api/admin/shipments` | Lấy danh sách tất cả đơn vận chuyển. |
+| GET | `/api/shipping/me/{id}` | Lấy thông tin đơn vận chuyển theo mã định danh. |
+| GET | `/api/shipping/track/{trackingCode}` | Theo dõi đơn vận chuyển thông qua mã vận đơn. |
+| POST | `/api/admin/shipments` | Tạo đơn vận chuyển mới. |
+| PATCH | `/api/admin/shipments/{id}/status` | Cập nhật trạng thái đơn vận chuyển. |
 
-## 4. Shipment Status
+## 4. Trạng thái vận chuyển
 
-The service supports the following shipment statuses:
+Shipping Service hỗ trợ các trạng thái vận chuyển sau:
 
-- `WAITING_PICKUP`
-- `PICKED_UP`
-- `IN_TRANSIT`
-- `OUT_FOR_DELIVERY`
-- `DELIVERED`
-- `DELIVERY_FAILED`
-- `RETURNED`
+- `WAITING_PICKUP`: Chờ lấy hàng.
+- `PICKED_UP`: Đã lấy hàng.
+- `IN_TRANSIT`: Đang trong quá trình vận chuyển.
+- `OUT_FOR_DELIVERY`: Đang được giao đến người nhận.
+- `DELIVERED`: Đã giao hàng thành công.
+- `DELIVERY_FAILED`: Giao hàng thất bại.
+- `RETURNED`: Đã hoàn trả hàng.
 
-Shipment status changes follow predefined transition rules. For example, a shipment can move from `WAITING_PICKUP` to `PICKED_UP`.
+Quá trình thay đổi trạng thái vận chuyển được kiểm soát theo các quy tắc chuyển trạng thái đã xác định trước. Ví dụ, một đơn vận chuyển có thể chuyển từ trạng thái `WAITING_PICKUP` sang `PICKED_UP`.
 
-`DELIVERED` and `RETURNED` are terminal statuses and cannot be changed to another status.
+Hai trạng thái `DELIVERED` và `RETURNED` là các trạng thái kết thúc. Khi đơn vận chuyển đạt một trong hai trạng thái này, hệ thống không cho phép chuyển sang trạng thái khác.
 
-## 5. Tracking
+Việc kiểm soát trạng thái giúp bảo đảm tính nhất quán của quá trình vận chuyển và hạn chế các thao tác cập nhật không hợp lệ.
 
-When a shipment is created, the service generates a tracking code with the `SP-` prefix.
+## 5. Theo dõi vận chuyển
 
-Customers can use the tracking code through:
+Khi một đơn vận chuyển được tạo, hệ thống tự động sinh mã vận đơn với tiền tố `SP-`. Mã này được sử dụng để tra cứu thông tin và theo dõi trạng thái giao hàng.
+
+Khách hàng có thể sử dụng mã vận đơn để theo dõi quá trình vận chuyển thông qua API:
 
 `GET /api/shipping/track/{trackingCode}`
 
-The service also records shipment status events to maintain delivery history.
+Bên cạnh đó, hệ thống ghi nhận các sự kiện thay đổi trạng thái vận chuyển. Những sự kiện này được lưu trữ nhằm duy trì lịch sử giao hàng, giúp theo dõi quá trình xử lý của từng đơn vận chuyển.
 
-## 6. Database
+## 6. Cơ sở dữ liệu
 
-The service uses PostgreSQL to store shipment information and tracking events.
+Shipping Service sử dụng hệ quản trị cơ sở dữ liệu PostgreSQL để lưu trữ thông tin đơn vận chuyển và lịch sử các sự kiện theo dõi.
 
-Database migration scripts are located at:
+Các tập lệnh khởi tạo và cập nhật cấu trúc cơ sở dữ liệu (Database Migration Scripts) được lưu trữ tại thư mục:
 
 `src/main/resources/db/migration/`
 
-## 7. Security
+Cơ chế Migration giúp quản lý các thay đổi về cấu trúc cơ sở dữ liệu trong quá trình phát triển và triển khai dịch vụ.
 
-The service uses Spring Security and JWT-based authentication.
+## 7. Bảo mật
 
-Customer APIs provide access to the current customer's shipments. Administrative APIs are protected by configured access permissions.
+Shipping Service sử dụng Spring Security kết hợp với cơ chế xác thực JWT (JSON Web Token) để bảo vệ các API.
 
-## 8. Limitations
+Các API dành cho khách hàng được thiết kế để truy cập thông tin vận chuyển thuộc về tài khoản của khách hàng hiện tại. Trong khi đó, các API quản trị được bảo vệ bằng cơ chế phân quyền đã cấu hình, nhằm giới hạn quyền truy cập đối với những tài khoản có thẩm quyền phù hợp.
 
-The current implementation manages shipment records and status tracking inside the system. It does not establish an integration with an external shipping carrier.
+## 8. Hạn chế
+
+Phiên bản hiện tại tập trung vào việc quản lý thông tin đơn vận chuyển, cập nhật trạng thái và theo dõi lịch sử giao hàng bên trong hệ thống G16-Mart.
+
+Hệ thống chưa tích hợp với các đơn vị vận chuyển bên ngoài. Do đó, việc lấy thông tin giao hàng trực tiếp từ hệ thống của đơn vị vận chuyển hoặc đồng bộ trạng thái vận đơn tự động thông qua API của đối tác chưa được xác nhận là đã triển khai.
+
+Trong tương lai, Shipping Service có thể được mở rộng bằng cách tích hợp API của các đơn vị vận chuyển nhằm tự động hóa quá trình lấy hàng, cập nhật trạng thái và theo dõi giao hàng.
