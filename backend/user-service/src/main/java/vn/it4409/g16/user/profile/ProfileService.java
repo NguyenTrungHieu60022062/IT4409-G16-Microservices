@@ -26,11 +26,6 @@ public class ProfileService {
         this.clock = clock;
     }
 
-    /**
-     * Tạo hồ sơ rỗng ở lần truy cập đầu tiên (lazy create) — không cần Auth Service gọi sang khi đăng
-     * ký, nên 2 service không phụ thuộc nhau. Hai request đầu tiên chạy song song có thể cùng INSERT:
-     * PRIMARY KEY chặn bản thứ hai, ta bắt lỗi và đọc lại.
-     */
     public Profile getOrCreate(UUID userId) {
         return repo.findById(userId).orElseGet(() -> {
             try {
@@ -42,22 +37,33 @@ public class ProfileService {
     }
 
     @Transactional
-    public Profile update(UUID userId, String fullName, String phone, LocalDate dob) {
+    public Profile update(UUID userId, String fullName, String phone, LocalDate dob,
+                          Integer birthYear, Profile.Gender gender, String address) {
+        LocalDate today = LocalDate.now(clock);
         if (dob != null) {
-            LocalDate today = LocalDate.now(clock);
             if (dob.isBefore(MIN_DOB) || dob.isAfter(today.minusYears(MIN_AGE))) {
                 throw ApiException.badRequest("INVALID_DOB",
                         "Ngày sinh không hợp lệ (bạn cần từ " + MIN_AGE + " tuổi trở lên).", List.of());
             }
         }
+        if (birthYear != null) {
+            int maxYear = today.getYear() - MIN_AGE;
+            if (birthYear < MIN_DOB.getYear() || birthYear > maxYear) {
+                throw ApiException.badRequest("INVALID_DOB",
+                        "Năm sinh không hợp lệ (từ 1900 đến " + maxYear + ").", List.of());
+            }
+            if (dob != null && dob.getYear() != birthYear) {
+                throw ApiException.badRequest("INVALID_DOB",
+                        "Năm sinh không khớp với ngày sinh.", List.of());
+            }
+        }
         Profile p = repo.findById(userId).orElseGet(() -> Profile.empty(userId, clock.instant()));
-        p.update(fullName, phone, dob, clock.instant());
+        p.update(fullName, phone, dob, birthYear, gender, address, clock.instant());
         return repo.save(p);
     }
 
     @Transactional(readOnly = true)
     public Page<Profile> list(int page, int size) {
-        // Giới hạn kích thước trang: size=1000000 không được kéo cả bảng ra (DoS / lộ dữ liệu hàng loạt).
         int safeSize = Math.min(Math.max(size, 1), 50);
         return repo.findAll(PageRequest.of(Math.max(page, 0), safeSize, Sort.by("createdAt").descending()));
     }

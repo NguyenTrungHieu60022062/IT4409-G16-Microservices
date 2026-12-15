@@ -58,7 +58,9 @@ public class UserController {
 
     @PutMapping(path = "/api/users/me", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ProfileResponse updateProfile(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ProfileRequest body) {
-        return ProfileResponse.of(profiles.update(userId(jwt), body.fullName(), body.phone(), body.dob()));
+        return ProfileResponse.of(profiles.update(
+                userId(jwt), body.fullName(), body.phone(), body.dob(),
+                body.birthYear(), body.gender(), body.address()));
     }
 
     @GetMapping("/api/users/me/addresses")
