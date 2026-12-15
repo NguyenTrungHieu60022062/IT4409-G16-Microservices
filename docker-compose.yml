@@ -24,6 +24,9 @@ services:
 
   auth-service:
     build: ./backend/auth-service
+    # Giới hạn RAM mỗi service Java (heap = 60% giới hạn, xem Dockerfile). Không có giới hạn thì
+    # 9 JVM cùng chiếm RAM của Docker Desktop và bị kill (exit 137) liên tục.
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-auth:5432/auth
       DB_USER: auth
@@ -79,6 +82,7 @@ services:
 
   user-service:
     build: ./backend/user-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-user:5432/users
       DB_USER: users
@@ -122,6 +126,7 @@ services:
 
   notification-service:
     build: ./backend/notification-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-notification:5432/notification
       DB_USER: notification
@@ -163,6 +168,7 @@ services:
 
   payment-service:
     build: ./backend/payment-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-payment:5432/payment
       DB_USER: payment
@@ -206,6 +212,7 @@ services:
 
   shipping-service:
     build: ./backend/shipping-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-shipping:5432/shipping
       DB_USER: shipping
@@ -250,6 +257,7 @@ services:
     restart: unless-stopped
   product-service:
     build: ./backend/product-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-product:5432/product
       DB_USER: product
@@ -295,6 +303,7 @@ services:
 
   cart-service:
     build: ./backend/cart-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-cart:5432/cart_db
       DB_USER: cart
@@ -341,6 +350,7 @@ services:
 
   order-service:
     build: ./backend/order-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-order:5432/order_db
       DB_USER: order
@@ -385,6 +395,7 @@ services:
 
   gateway:
     build: ./backend/gateway-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       AUTH_SERVICE_URL: http://auth-service:8081
       USER_SERVICE_URL: http://user-service:8082
