@@ -20,7 +20,7 @@ import org.springframework.web.cors.*;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
-@EnableConfigurationProperties(ServiceProperties.class)
+@EnableConfigurationProperties({ServiceProperties.class, VnpayProperties.class})
 public class SecurityConfig {
     /** /internal/** chỉ dành cho order-service: xác thực bằng X-Internal-Service-Token, không dùng JWT. */
     @Bean @Order(1) SecurityFilterChain internalApi(HttpSecurity http, ServiceProperties p) throws Exception {
@@ -33,6 +33,8 @@ public class SecurityConfig {
     @Bean @Order(2) SecurityFilterChain api(HttpSecurity http, JwtAuthenticationConverter converter) throws Exception {
         return http.csrf(c -> c.disable()).cors(Customizer.withDefaults()).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET,"/actuator/health").permitAll().requestMatchers("/error").permitAll()
+                // VNPay gọi IPN không kèm JWT; return do trình duyệt chuyển về. Cả hai được bảo vệ bằng chữ ký HMAC.
+                .requestMatchers(HttpMethod.GET,"/api/payments/vnpay/ipn","/api/payments/vnpay/return").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN").anyRequest().authenticated())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter))).build();
     }

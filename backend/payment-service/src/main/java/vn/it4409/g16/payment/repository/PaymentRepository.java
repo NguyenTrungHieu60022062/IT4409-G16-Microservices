@@ -65,6 +65,15 @@ public class PaymentRepository {
         db.update("UPDATE payments SET status=?,updated_at=NOW() WHERE id=?", status.name(), id);
     }
 
+    /** Lưu mã vnp_TxnRef của lần chuyển sang VNPay gần nhất. */
+    public void setGatewayTxnRef(UUID id, String txnRef) {
+        db.update("UPDATE payments SET gateway_txn_ref=?,updated_at=NOW() WHERE id=?", txnRef, id);
+    }
+
+    public Optional<Payment> findByGatewayTxnRefForUpdate(String txnRef) {
+        return first(db.query("SELECT * FROM payments WHERE gateway_txn_ref=? FOR UPDATE", PAYMENT, txnRef));
+    }
+
     public Optional<Payment> findById(UUID id) {
         return first(db.query("SELECT * FROM payments WHERE id=?", PAYMENT, id));
     }
