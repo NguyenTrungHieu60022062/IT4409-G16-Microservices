@@ -1,5 +1,7 @@
 # Chạy:  cp .env.example .env   (sửa mật khẩu)   rồi   docker compose up -d --build
-# Các service khác của nhóm thêm vào cùng file này, dùng chung network "backend".
+# Toàn bộ hệ thống: API Gateway + 8 Spring Boot service + 8 PostgreSQL (database-per-service) + frontend.
+# Chỉ frontend (http://localhost:5173) và gateway (http://localhost:8080) mở ra máy host; các service còn lại
+# chỉ gọi được trong mạng nội bộ Docker.
 name: g16
 
 services:
@@ -22,13 +24,24 @@ services:
 
   auth-service:
     build: ./backend/auth-service
+    # Giới hạn RAM mỗi service Java (heap = 60% giới hạn, xem Dockerfile). Không có giới hạn thì
+    # 9 JVM cùng chiếm RAM của Docker Desktop và bị kill (exit 137) liên tục.
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-auth:5432/auth
       DB_USER: auth
       DB_PASSWORD: ${AUTH_DB_PASSWORD}
       AUTH_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      AUTH_FRONTEND_URL: ${AUTH_FRONTEND_URL:-http://localhost:5173}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       # Khoá ký JWT cố định (khuyên dùng): bỏ comment 2 mục "secrets" bên dưới và dòng này.
       # AUTH_JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt_private_key
     # secrets: [jwt_private_key]
@@ -36,10 +49,7 @@ services:
       postgres-auth:
         condition: service_healthy
     networks: [backend]
-    # Chỉ bind vào 127.0.0.1: máy khác trong mạng LAN/wifi không gọi thẳng được.
-    # Khi có API Gateway, bỏ dòng ports này — chỉ gateway được lộ ra ngoài.
-    ports:
-      - "127.0.0.1:8081:8081"
+    # Không publish port: chỉ gọi qua gateway (hoặc service khác trong mạng nội bộ).
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -72,6 +82,7 @@ services:
 
   user-service:
     build: ./backend/user-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-user:5432/users
       DB_USER: users
@@ -86,8 +97,6 @@ services:
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports:
-      - "127.0.0.1:8082:8082"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -117,6 +126,7 @@ services:
 
   notification-service:
     build: ./backend/notification-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-notification:5432/notification
       DB_USER: notification
@@ -129,7 +139,6 @@ services:
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8083:8083"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -159,19 +168,21 @@ services:
 
   payment-service:
     build: ./backend/payment-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-payment:5432/payment
       DB_USER: payment
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
       AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
     depends_on:
       postgres-payment:
         condition: service_healthy
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8084:8084"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
@@ -201,25 +212,225 @@ services:
 
   shipping-service:
     build: ./backend/shipping-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
     environment:
       DB_URL: jdbc:postgresql://postgres-shipping:5432/shipping
       DB_USER: shipping
       DB_PASSWORD: ${SHIPPING_DB_PASSWORD}
       AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
       ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service.
+      # Shipping cũng dùng token này để báo trạng thái vận đơn cho order-service.
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
+      ORDER_SERVICE_URL: http://order-service:8088
     depends_on:
       postgres-shipping:
         condition: service_healthy
       auth-service:
         condition: service_healthy
     networks: [backend]
-    ports: ["127.0.0.1:8085:8085"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8085 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    
+  postgres-product:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: product
+      POSTGRES_USER: product
+      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD:?Chưa đặt PRODUCT_DB_PASSWORD trong file .env}
+    volumes: [product-db:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U product -d product"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  product-service:
+    build: ./backend/product-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
+    environment:
+      DB_URL: jdbc:postgresql://postgres-product:5432/product
+      DB_USER: product
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      AUTH_ISSUER: g16-auth-service
+      AUTH_AUDIENCE: g16-api
+      PRODUCT_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
+      # Thời gian giữ hàng cho đơn PENDING (phút). Đơn quá hạn sẽ tự chuyển EXPIRED ở order-service.
+      RESERVATION_TTL_MINUTES: ${RESERVATION_TTL_MINUTES:-15}
+    depends_on:
+      postgres-product:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8086 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+  postgres-cart:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cart_db
+      POSTGRES_USER: cart
+      POSTGRES_PASSWORD: ${CART_DB_PASSWORD:?Chưa đặt CART_DB_PASSWORD trong file .env}
+    volumes: [cart-db:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cart -d cart_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  cart-service:
+    build: ./backend/cart-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
+    environment:
+      DB_URL: jdbc:postgresql://postgres-cart:5432/cart_db
+      DB_USER: cart
+      DB_PASSWORD: ${CART_DB_PASSWORD}
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      AUTH_ISSUER: g16-auth-service
+      AUTH_AUDIENCE: g16-api
+      PRODUCT_SERVICE_URL: http://product-service:8086
+      CART_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+    depends_on:
+      postgres-cart:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8087 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  postgres-order:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: order
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:?Chưa đặt ORDER_DB_PASSWORD trong file .env}
+    volumes: [order-db:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order -d order_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  order-service:
+    build: ./backend/order-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
+    environment:
+      DB_URL: jdbc:postgresql://postgres-order:5432/order_db
+      DB_USER: order
+      DB_PASSWORD: ${ORDER_DB_PASSWORD}
+      AUTH_JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      AUTH_ISSUER: g16-auth-service
+      AUTH_AUDIENCE: g16-api
+      ORDER_ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      PRODUCT_SERVICE_URL: http://product-service:8086
+      CART_SERVICE_URL: ${CART_SERVICE_URL:-http://cart-service:8087}
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      SHIPPING_SERVICE_URL: http://shipping-service:8085
+      # Cùng giá trị với token product/payment/shipping-service dùng để chấp nhận lời gọi /internal/**
+      ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
+      ORDER_SHIPPING_FEE: ${ORDER_SHIPPING_FEE:-30000}
+      ORDER_FREE_SHIPPING_THRESHOLD: ${ORDER_FREE_SHIPPING_THRESHOLD:-500000}
+    depends_on:
+      postgres-order:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      cart-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      shipping-service:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8088 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  gateway:
+    build: ./backend/gateway-service
+    mem_limit: ${JAVA_MEM_LIMIT:-512m}
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      USER_SERVICE_URL: http://user-service:8082
+      NOTIFICATION_SERVICE_URL: http://notification-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      SHIPPING_SERVICE_URL: http://shipping-service:8085
+      PRODUCT_SERVICE_URL: http://product-service:8086
+      CART_SERVICE_URL: http://cart-service:8087
+      ORDER_SERVICE_URL: http://order-service:8088
+    depends_on:
+      auth-service:
+        condition: service_healthy
+    networks: [backend]
+    # Cổng API duy nhất mở ra máy host (để thử bằng Postman/curl); trình duyệt gọi qua frontend /api.
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"UP\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks: [backend]
+    ports: ["127.0.0.1:5173:8080"]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -239,3 +450,6 @@ volumes:
   notification-db:
   payment-db:
   shipping-db:
+  product-db:
+  order-db:
+  cart-db:

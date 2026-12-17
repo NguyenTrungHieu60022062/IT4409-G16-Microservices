@@ -13,6 +13,8 @@ import org.springframework.data.jpa.repository.Lock;
 public interface UserRepository extends JpaRepository<UserAccount, UUID> {
     Optional<UserAccount> findByEmail(String email);
 
+    Optional<UserAccount> findByGoogleSub(String googleSub);
+
     boolean existsByEmail(String email);
 
     long countByRole(String role);

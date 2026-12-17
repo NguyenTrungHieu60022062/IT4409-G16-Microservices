@@ -1,261 +1,98 @@
-import { useEffect } from "react";
-import "../styles/sprylo.css";
-import "../styles/auth.css";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import G16MartShell from "../components/G16MartShell.jsx";
+import { cartApi } from "../api/authClient.js";
+import { thumbColor } from "../utils/thumb.js";
+
+const money = (v) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v || 0);
 
 export default function CartService() {
-  useEffect(() => {
-    document.title = "Giỏ hàng | Sprylo";
-  }, []);
+  const navigate = useNavigate();
+  const [cart, setCart] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-  return (
-    <div className="sprylo">
-      <a className="skip-link" href="#main">Bỏ qua tới nội dung</a>
+  useEffect(() => { document.title = "Giỏ hàng | G16-Mart"; }, []);
 
-      <div className="utility">
-        <div className="container">
-          <span className="promo">
-            <span className="tag">SALE</span>
-            Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
-          </span>
-          <span className="links">
-            <a href="#">Tra cứu đơn hàng</a>
-            <a href="#">Trợ giúp</a>
-            <a href="#">VI · VND</a>
-          </span>
-        </div>
-      </div>
+  const handleError = useCallback((err, fallback) => {
+    if (err.status === 401) navigate("/login?next=%2Fcart", { replace: true, state: { message: "Đăng nhập để xem giỏ hàng." } });
+    else setError(err.message || fallback);
+  }, [navigate]);
 
-      <header className="site-header">
-        <div className="container">
-          <a href="/" className="brand">
-            <span className="brand-mark">S</span> Sprylo
-          </a>
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try { setCart(await cartApi.get()); }
+    catch (err) { handleError(err, "Không tải được giỏ hàng."); }
+    finally { setLoading(false); }
+  }, [handleError]);
 
-          <form className="search" role="search" action="shop.html">
-            <input
-              type="search"
-              name="q"
-              maxLength="100"
-              placeholder="Tìm sản phẩm, thương hiệu, danh mục…"
-              aria-label="Tìm kiếm sản phẩm"
-            />
-            <button type="submit" aria-label="Tìm kiếm">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <circle cx="11" cy="11" r="7"></circle>
-                <path d="M21 21l-4.3-4.3"></path>
-              </svg>
-            </button>
-          </form>
+  useEffect(() => { load(); }, [load]);
 
-          <div className="icon-row">
-            <a href="/account" className="icon-btn" aria-label="Tài khoản">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="12" cy="8" r="4"></circle>
-                <path d="M4 21c0-4 4-7 8-7s8 3 8 7"></path>
-              </svg>
-            </a>
+  async function run(action, okMessage, fallback) {
+    setError(""); setMessage("");
+    try { setCart(await action()); if (okMessage) setMessage(okMessage); }
+    catch (err) { handleError(err, fallback); }
+  }
 
-            <a href="#" className="icon-btn" aria-label="Yêu thích">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-            </a>
+  async function changeQty(item, qty) {
+    if (!Number.isInteger(qty) || qty < 1 || qty > 999) return;
+    await run(() => cartApi.update(item.id, qty), "", "Không cập nhật được số lượng.");
+  }
 
-            <a href="/cart" className="icon-btn icon-btn--cart" aria-label="Giỏ hàng" aria-current="page">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 2l-2 5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7l-2-5z"></path>
-                <path d="M4 7h16"></path>
-                <path d="M16 11a4 4 0 0 1-8 0"></path>
-              </svg>
-            </a>
+  async function remove(item) {
+    setError(""); setMessage("");
+    try { await cartApi.remove(item.id); setMessage("Đã xoá sản phẩm khỏi giỏ."); await load(); }
+    catch (err) { handleError(err, "Không xoá được sản phẩm."); }
+  }
 
-            <button className="nav-toggle" aria-label="Mở menu" aria-expanded="false">≡</button>
-          </div>
-        </div>
-      </header>
+  async function clearAll() {
+    if (!window.confirm("Xoá toàn bộ giỏ hàng?")) return;
+    setError(""); setMessage("");
+    try { await cartApi.clear(); setMessage("Đã làm trống giỏ hàng."); await load(); }
+    catch (err) { handleError(err, "Không làm trống được giỏ hàng."); }
+  }
 
-      <nav className="nav-bar" aria-label="Điều hướng chính">
-        <div className="container">
-          <a href="/products" className="all-cats">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-            Tất cả danh mục
-          </a>
-
-          <div className="main-nav">
-            <a href="/">Trang chủ</a>
-            <a href="/products">Cửa hàng</a>
-            <a href="/products">Sản phẩm</a>
-            <a href="/cart">Giỏ hàng</a>
-            <a href="/">Liên hệ</a>
-          </div>
-
-          <span className="nav-cta">GIẢM ĐẾN <strong>60%</strong> MỌI SẢN PHẨM</span>
-        </div>
-      </nav>
-
-      <div className="drawer" id="drawer" aria-hidden="true">
-        <div className="drawer-head">
-          <a href="/" className="brand">
-            <span className="brand-mark">S</span> Sprylo
-          </a>
-          <button className="drawer-close">Đóng ✕</button>
-        </div>
-        <a href="/">Trang chủ</a>
-        <a href="/products">Cửa hàng</a>
-        <a href="/products">Sản phẩm</a>
-        <a href="/cart">Giỏ hàng</a>
-        <a href="/">Liên hệ</a>
-        <a href="/account">Tài khoản</a>
-        <a href="/notifications">Thông báo</a>
-        <a href="/orders">Đơn hàng</a>
-        <a href="/payments">Thanh toán</a>
-        <a href="/shipping">Vận chuyển</a>
-      </div>
-
-      <main id="main">
-        <section className="page-head">
-          <div className="container">
-            <div className="crumbs">
-              <a href="/">Trang chủ</a>
-              <span className="sep">›</span>
-              <span>Giỏ hàng</span>
-            </div>
-            <h1>Giỏ hàng của bạn</h1>
-            <p>Kiểm tra sản phẩm và số lượng trước khi đặt hàng.</p>
-          </div>
-        </section>
-
-        <div className="container">
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Cart Service</h2>
-                <p>Thêm, sửa, xóa sản phẩm trong giỏ hàng.</p>
+  const items = cart?.items || [];
+  return <G16MartShell>
+    <section className="page-head"><div className="container">
+      <div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Giỏ hàng</span></div>
+      <h1>Giỏ hàng của bạn</h1><p>Kiểm tra sản phẩm và số lượng trước khi đặt hàng.</p>
+    </div></section>
+    <div className="container">
+      {error && <div className="alert alert--error" role="alert">{error}</div>}
+      {message && <div className="alert alert--success" role="status">{message}</div>}
+      {loading ? <p role="status" className="muted">Đang tải giỏ hàng…</p> : items.length === 0
+        ? <section className="panel empty"><div className="empty-icon">🛒</div><h3>Giỏ hàng đang trống</h3><p>Hãy chọn vài món đồ công nghệ bạn thích.</p><Link to="/products" className="btn btn--indigo">Tiếp tục mua sắm</Link></section>
+        : <div className="cart-layout">
+          <section className="cart-list">
+            <div className="cart-list-head"><h2>{cart?.totalQuantity || 0} sản phẩm</h2><button type="button" className="btn btn--ghost btn--sm" onClick={clearAll}>Xoá tất cả</button></div>
+            {items.map((it) => <div className="cart-row" key={it.id}>
+              <div className="pic" style={{ background: thumbColor(it.name) }} aria-hidden="true">{(it.name || "?").trim()[0].toUpperCase()}</div>
+              <div className="info">
+                {it.available ? <><div className="name">{it.name}</div><div className="variant">SKU {it.sku} · {money(it.unitPrice)}</div></> : <div className="name"><em>Sản phẩm không còn được bán</em></div>}
+                {it.available && it.exceedsStock && <small className="orange">Chỉ còn {it.availableQuantity} sản phẩm</small>}
+                {it.available && !it.inStock && <small className="red">Hết hàng</small>}
               </div>
-            </div>
-
-            <div className="panel-head">
-              <h2>Giỏ hàng của bạn</h2>
-              <span>1 sản phẩm</span>
-            </div>
-
-            <div style={{ overflowX: "auto" }}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Sản phẩm</th>
-                    <th>Đơn giá</th>
-                    <th>Số lượng</th>
-                    <th>Thành tiền</th>
-                    <th>Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <strong>Bàn phím</strong>
-                    </td>
-                    <td>500.000₫</td>
-                    <td>
-                      <input
-                        type="number"
-                        defaultValue="1"
-                        min="1"
-                        style={{ width: "75px" }}
-                        aria-label="Số lượng bàn phím"
-                      />
-                    </td>
-                    <td>500.000₫</td>
-                    <td>
-                      <button type="button" className="btn btn--indigo">
-                        Cập nhật
-                      </button>
-                      <button type="button" className="btn btn--ghost">
-                        Xóa
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="form-actions">
-              <strong>Tổng tiền: 500.000 VNĐ</strong>
-            </div>
-
-            <div className="form-actions">
-              <a href="/products" className="btn btn--ghost">
-                Tiếp tục mua sắm
-              </a>
-              <button type="button" className="btn btn--indigo">
-                Đặt hàng
-              </button>
-            </div>
+              <div className="qty">
+                <button aria-label="Giảm" disabled={it.quantity <= 1} onClick={() => changeQty(it, it.quantity - 1)}>−</button>
+                <span aria-live="polite">{it.quantity}</span>
+                <button aria-label="Tăng" disabled={it.quantity >= 999} onClick={() => changeQty(it, it.quantity + 1)}>+</button>
+              </div>
+              <div className="subtotal">{it.available ? money(it.lineTotal) : "—"}</div>
+              <button className="remove" aria-label={`Xoá ${it.name || "sản phẩm"}`} onClick={() => remove(it)}>✕</button>
+            </div>)}
           </section>
-        </div>
-      </main>
-
-      <footer className="site-footer">
-        <div className="container">
-          <div className="footer-grid">
-            <div className="footer-brand">
-              <div className="mark">
-                <span className="brand-mark">S</span> Sprylo
-              </div>
-              <p>Đồ công nghệ chính hãng — giao nhanh, hỗ trợ tận tâm.</p>
-            </div>
-
-            <div className="footer-col">
-              <h4>Danh mục nổi bật</h4>
-              <ul>
-                <li><a href="/products">Laptop & PC</a></li>
-                <li><a href="/products">Nhà thông minh</a></li>
-                <li><a href="/products">Đồng hồ thông minh</a></li>
-                <li><a href="/products">Tai nghe</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Hỗ trợ khách hàng</h4>
-              <ul>
-                <li><a href="/account">Tài khoản của tôi</a></li>
-                <li><a href="/orders">Đơn hàng của tôi</a></li>
-                <li><a href="/shipping">Chính sách vận chuyển</a></li>
-                <li><a href="#">Trung tâm trợ giúp</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Tài nguyên</h4>
-              <ul>
-                <li><a href="#">Blog</a></li>
-                <li><a href="#">Bản tin</a></li>
-                <li><a href="#">Hỗ trợ</a></li>
-                <li><a href="#">Đánh giá</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Về chúng tôi</h4>
-              <ul>
-                <li><a href="#">Giới thiệu</a></li>
-                <li><a href="/">Liên hệ</a></li>
-                <li><a href="#">Điều khoản</a></li>
-                <li><a href="#">Quyền riêng tư</a></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="footer-bottom">
-            <span>© 2026 Sprylo · IT4409 — Nhóm 16</span>
-            <span>Microservices · Spring Boot</span>
-          </div>
-        </div>
-      </footer>
+          <aside className="cart-summary">
+            <h3>Tóm tắt đơn hàng</h3>
+            <div className="cart-line"><span>Tạm tính ({cart?.totalQuantity || 0} sản phẩm)</span><span>{money(cart?.subtotal)}</span></div>
+            <div className="cart-line"><span>Phí vận chuyển</span><span>Tính khi đặt hàng</span></div>
+            <div className="cart-line is-total"><span>Tổng</span><span>{money(cart?.subtotal)}</span></div>
+            {cart?.hasIssues && <div className="alert alert--error" role="alert">Giỏ có sản phẩm hết hàng hoặc vượt tồn kho. Hãy điều chỉnh trước khi đặt hàng.</div>}
+            <button className="btn btn--indigo" disabled={cart?.hasIssues} onClick={() => navigate("/orders?from=cart")}>Tiến hành đặt hàng</button>
+            <Link to="/products" className="btn btn--ghost">Tiếp tục mua sắm</Link>
+          </aside>
+        </div>}
     </div>
-  );
+  </G16MartShell>;
 }

@@ -1,297 +1,686 @@
-import { useEffect } from "react";
-import "../styles/sprylo.css";
-import "../styles/auth.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import G16MartShell from "../components/G16MartShell.jsx";
+import { authApi, cartApi, orderApi, productApi } from "../api/authClient.js";
+
+const STATUS_LABELS = {
+  PENDING: "Chờ xác nhận",
+  CONFIRMED: "Đã xác nhận",
+  SHIPPING: "Đang giao",
+  COMPLETED: "Hoàn tất",
+  CANCELLED: "Đã hủy",
+  EXPIRED: "Hết hạn giữ hàng",
+};
+
+const STATUS_CLASS = {
+  PENDING: "waiting",
+  CONFIRMED: "moving",
+  SHIPPING: "moving",
+  COMPLETED: "success",
+  CANCELLED: "failed",
+  EXPIRED: "failed",
+};
+
+const PAYMENT_LABELS = {
+  COD: "Thanh toán khi nhận hàng (COD)",
+  BANK_TRANSFER: "Chuyển khoản ngân hàng",
+  E_WALLET: "Ví điện tử",
+  BANK_CARD: "Thẻ ngân hàng",
+};
+
+const EMPTY_FORM = { receiverName: "", receiverPhone: "", shippingAddress: "", note: "", paymentMethod: "COD" };
+
+const money = (value) =>
+  new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value || 0);
+const date = (value) =>
+  value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "—";
+const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 
 export default function Order() {
-  useEffect(() => {
-    document.title = "Đơn hàng | Sprylo";
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromCart = searchParams.get("from") === "cart";
+  const [me, setMe] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [detail, setDetail] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+  // Đi từ nút "Tiến hành đặt hàng" ở giỏ hàng -> mặc định đặt toàn bộ giỏ.
+  const [source, setSource] = useState(fromCart ? "cart" : "manual"); // "manual" | "cart"
+  const [cart, setCart] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [productsError, setProductsError] = useState("");
+  const [rows, setRows] = useState([{ productId: "", quantity: 1 }]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  // Cùng một lần "đặt hàng" luôn dùng 1 khoá: bấm lại/mạng chập chờn không tạo đơn trùng.
+  const idempotencyKey = useRef(newKey());
+
+  const admin = me?.role === "ADMIN";
+
+  const goLogin = useCallback(() => {
+    navigate("/login?next=%2Forders", {
+      replace: true,
+      state: { message: "Đăng nhập để xem đơn hàng." },
+    });
+  }, [navigate]);
+
+  const load = useCallback(
+    async (role = me?.role, filter = statusFilter) => {
+      setLoading(true);
+      setError("");
+      try {
+        const data = role === "ADMIN" ? await orderApi.adminList(filter) : await orderApi.mine(filter);
+        setOrders(data || []);
+      } catch (err) {
+        if (err.status === 401) goLogin();
+        else setError(err.message || "Không tải được danh sách đơn hàng.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [me?.role, statusFilter, goLogin]
+  );
+
+  const loadCart = useCallback(async () => {
+    try {
+      setCart(await cartApi.get());
+    } catch {
+      setCart(null);
+    }
   }, []);
 
+  // Danh sách sản phẩm để chọn theo tên (API giới hạn 50/trang).
+  const loadProducts = useCallback(async () => {
+    setProductsError("");
+    try {
+      const all = [];
+      for (let page = 0; page < 20; page += 1) {
+        const res = await productApi.list({ page, size: 50, sortBy: "name", direction: "asc" });
+        all.push(...(res?.items || []));
+        if (page + 1 >= (res?.totalPages || 0)) break;
+      }
+      setProducts(all);
+    } catch (err) {
+      setProductsError(err.message || "Không tải được danh sách sản phẩm.");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCart();
+    loadProducts();
+  }, [loadCart, loadProducts]);
+
+  const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const cartItems = cart?.items || [];
+
+  useEffect(() => {
+    document.title = "Đơn hàng | G16-Mart";
+    let cancelled = false;
+    authApi
+      .me()
+      .then((user) => {
+        if (cancelled) return undefined;
+        setMe(user);
+        return load(user.role, "ALL");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err.status === 401) goLogin();
+        else setError(err.message || "Không xác thực được tài khoản.");
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter((o) =>
+      `${o.orderCode} ${o.receiverName} ${o.userId}`.toLowerCase().includes(q)
+    );
+  }, [orders, query]);
+
+  const count = (status) => orders.filter((o) => o.status === status).length;
+
+  function updateRow(index, patch) {
+    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+
+    let items;
+    if (source === "manual") {
+      const chosen = rows
+        .filter((row) => row.productId !== "")
+        .map((row) => ({ productId: row.productId, quantity: Number(row.quantity) }));
+      if (chosen.length === 0) {
+        setError("Chọn ít nhất một sản phẩm, hoặc chọn đặt từ giỏ hàng.");
+        return;
+      }
+      if (chosen.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1)) {
+        setError("Số lượng phải là số nguyên từ 1 trở lên.");
+        return;
+      }
+      // Cùng một sản phẩm chọn ở nhiều dòng -> gộp số lượng.
+      const merged = new Map();
+      chosen.forEach((item) => merged.set(item.productId, (merged.get(item.productId) || 0) + item.quantity));
+      items = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
+    } else {
+      if (cartItems.length === 0) {
+        setError("Giỏ hàng đang trống. Thêm sản phẩm vào giỏ hoặc chọn sản phẩm thủ công.");
+        return;
+      }
+      if (cart?.hasIssues) {
+        setError("Giỏ có sản phẩm hết hàng hoặc vượt tồn kho. Hãy điều chỉnh giỏ hàng trước khi đặt.");
+        return;
+      }
+    }
+
+    setBusy(true);
+    try {
+      const created = await orderApi.create(
+        {
+          receiverName: form.receiverName.trim(),
+          receiverPhone: form.receiverPhone.replace(/[\s.-]/g, ""),
+          shippingAddress: form.shippingAddress.trim(),
+          note: form.note.trim(),
+          paymentMethod: form.paymentMethod,
+          items,
+        },
+        idempotencyKey.current
+      );
+      idempotencyKey.current = newKey();
+      setForm(EMPTY_FORM);
+      setRows([{ productId: "", quantity: 1 }]);
+      setMessage(
+        `Đã tạo đơn ${created.orderCode}. Hàng được giữ đến ${date(created.reservationExpiresAt)}; ` +
+          (created.paymentMethod === "COD"
+            ? "đơn sẽ tự hết hạn nếu chưa được xác nhận."
+            : "cần thanh toán trước khi đơn được xác nhận, nếu không đơn sẽ tự hết hạn.")
+      );
+      await Promise.all([load(), loadCart()]);
+    } catch (err) {
+      if (err.status === 401) goLogin();
+      else setError([err.message, ...(err.details || [])].filter(Boolean).join(" "));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openDetail(order) {
+    setError("");
+    try {
+      setDetail(admin ? await orderApi.adminGet(order.id) : await orderApi.get(order.id));
+    } catch (err) {
+      setError(err.message || "Không tải được chi tiết đơn hàng.");
+    }
+  }
+
+  async function refreshAfter(updated, text) {
+    setMessage(text);
+    if (detail?.id === updated.id) setDetail(updated);
+    await load();
+  }
+
+  async function cancelOrder(order) {
+    const reason = window.prompt(`Hủy đơn ${order.orderCode}? Nhập lý do (có thể để trống):`);
+    if (reason === null) return;
+    setError("");
+    setMessage("");
+    try {
+      const updated = admin
+        ? await orderApi.updateStatus(order.id, "CANCELLED", reason)
+        : await orderApi.cancel(order.id, reason);
+      await refreshAfter(updated, `Đã hủy đơn ${order.orderCode}.`);
+    } catch (err) {
+      setError(err.message || "Không hủy được đơn hàng.");
+      await load();
+    }
+  }
+
+  async function changeStatus(order, status) {
+    setError("");
+    setMessage("");
+    try {
+      const updated = await orderApi.updateStatus(order.id, status, "");
+      await refreshAfter(updated, `Đơn ${order.orderCode}: ${STATUS_LABELS[status]}.`);
+    } catch (err) {
+      setError(err.message || "Không cập nhật được trạng thái.");
+      await load(); // đơn có thể đã tự hết hạn
+    }
+  }
+
+  function actionsFor(order) {
+    const buttons = [
+      <button key="detail" type="button" className="btn btn--ghost btn--sm" onClick={() => openDetail(order)}>
+        Chi tiết
+      </button>,
+    ];
+    if (order.status === "PENDING") {
+      if (admin) {
+        buttons.push(
+          <button key="confirm" type="button" className="btn btn--ghost btn--sm" onClick={() => changeStatus(order, "CONFIRMED")}>
+            Xác nhận
+          </button>
+        );
+      }
+      buttons.push(
+        <button key="cancel" type="button" className="btn btn--ghost btn--sm" onClick={() => cancelOrder(order)}>
+          Hủy đơn
+        </button>
+      );
+    }
+    if (admin && order.status === "CONFIRMED") {
+      buttons.push(
+        <button key="ship" type="button" className="btn btn--ghost btn--sm" onClick={() => changeStatus(order, "SHIPPING")}>
+          Giao hàng
+        </button>
+      );
+    }
+    if (admin && order.status === "SHIPPING") {
+      buttons.push(
+        <button key="done" type="button" className="btn btn--ghost btn--sm" onClick={() => changeStatus(order, "COMPLETED")}>
+          Hoàn tất
+        </button>
+      );
+    }
+    return <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{buttons}</div>;
+  }
+
   return (
-    <div className="sprylo">
-      <a className="skip-link" href="#main">Bỏ qua tới nội dung</a>
-
-      <div className="utility">
+    <G16MartShell>
+      <section className="page-head">
         <div className="container">
-          <span className="promo">
-            <span className="tag">SALE</span>
-            Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
-          </span>
-          <span className="links">
-            <a href="#">Tra cứu đơn hàng</a>
-            <a href="#">Trợ giúp</a>
-            <a href="#">VI · VND</a>
-          </span>
-        </div>
-      </div>
-
-      <header className="site-header">
-        <div className="container">
-          <a href="/" className="brand">
-            <span className="brand-mark">S</span> Sprylo
-          </a>
-
-          <form className="search" role="search" action="shop.html">
-            <input
-              type="search"
-              name="q"
-              maxLength="100"
-              placeholder="Tìm sản phẩm, thương hiệu, danh mục…"
-              aria-label="Tìm kiếm sản phẩm"
-            />
-            <button type="submit" aria-label="Tìm kiếm">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <circle cx="11" cy="11" r="7"></circle>
-                <path d="M21 21l-4.3-4.3"></path>
-              </svg>
-            </button>
-          </form>
-
-          <div className="icon-row">
-            <a href="/account" className="icon-btn" aria-label="Tài khoản">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="12" cy="8" r="4"></circle>
-                <path d="M4 21c0-4 4-7 8-7s8 3 8 7"></path>
-              </svg>
-            </a>
-
-            <a href="#" className="icon-btn" aria-label="Yêu thích">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-            </a>
-
-            <a href="/cart" className="icon-btn icon-btn--cart" aria-label="Giỏ hàng">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 2l-2 5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7l-2-5z"></path>
-                <path d="M4 7h16"></path>
-                <path d="M16 11a4 4 0 0 1-8 0"></path>
-              </svg>
-            </a>
-
-            <button className="nav-toggle" aria-label="Mở menu" aria-expanded="false">≡</button>
+          <div className="crumbs">
+            <span>Trang chủ</span>
+            <span className="sep">›</span>
+            <span>Đơn hàng</span>
           </div>
+          <h1>{admin ? "Quản lý đơn hàng" : "Đơn hàng của tôi"}</h1>
+          <p>
+            {admin
+              ? "Xác nhận, giao hàng và theo dõi toàn bộ đơn hàng."
+              : "Tạo, theo dõi và hủy đơn hàng của bạn."}
+          </p>
         </div>
-      </header>
+      </section>
 
-      <nav className="nav-bar" aria-label="Điều hướng chính">
-        <div className="container">
-          <a href="/products" className="all-cats">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-            Tất cả danh mục
-          </a>
+      <div className="container">
+        {error && <div className="alert alert--error" role="alert">{error}</div>}
+        {message && <div className="alert alert--success" role="status">{message}</div>}
 
-          <div className="main-nav">
-            <a href="/">Trang chủ</a>
-            <a href="/products">Cửa hàng</a>
-            <a href="/products">Sản phẩm</a>
-            <a href="/cart">Giỏ hàng</a>
-            <a href="/">Liên hệ</a>
+        {admin && (
+          <div className="stats">
+            <article><span>Tổng đơn</span><strong>{orders.length}</strong></article>
+            <article><span>Chờ xác nhận</span><strong className="orange">{count("PENDING")}</strong></article>
+            <article><span>Đang giao</span><strong>{count("SHIPPING")}</strong></article>
+            <article><span>Hoàn tất</span><strong className="green">{count("COMPLETED")}</strong></article>
+          </div>
+        )}
+
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Thông tin đặt hàng</h2>
+              <p>Giá và tồn kho được kiểm tra lại ở máy chủ; hàng được giữ trong thời gian ngắn chờ xác nhận.</p>
+            </div>
           </div>
 
-          <span className="nav-cta">GIẢM ĐẾN <strong>60%</strong> MỌI SẢN PHẨM</span>
-        </div>
-      </nav>
-
-      <div className="drawer" id="drawer" aria-hidden="true">
-        <div className="drawer-head">
-          <a href="/" className="brand">
-            <span className="brand-mark">S</span> Sprylo
-          </a>
-          <button className="drawer-close">Đóng ✕</button>
-        </div>
-        <a href="/">Trang chủ</a>
-        <a href="/products">Cửa hàng</a>
-        <a href="/products">Sản phẩm</a>
-        <a href="/cart">Giỏ hàng</a>
-        <a href="/">Liên hệ</a>
-        <a href="/account">Tài khoản</a>
-        <a href="/notifications">Thông báo</a>
-        <a href="/orders">Đơn hàng</a>
-        <a href="/payments">Thanh toán</a>
-        <a href="/shipping">Vận chuyển</a>
-      </div>
-
-      <main id="main">
-        <section className="page-head">
-          <div className="container">
-            <div className="crumbs">
-              <a href="/">Trang chủ</a>
-              <span className="sep">›</span>
-              <span>Đơn hàng</span>
-            </div>
-            <h1>Quản lý đơn hàng</h1>
-            <p>Tạo, theo dõi và quản lý trạng thái đơn hàng.</p>
-          </div>
-        </section>
-
-        <div className="container">
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Order Service</h2>
-                <p>Tạo, theo dõi và hủy đơn hàng.</p>
-              </div>
-            </div>
-
-            <div className="panel-head">
-              <div>
-                <h2>Thông tin đặt hàng</h2>
-                <p>Nhập thông tin khách hàng để tạo đơn hàng mới.</p>
-              </div>
-            </div>
-
-            <form>
-              <div className="field-row">
-                <div className="field">
-                  <label htmlFor="customer-name">Họ và tên</label>
-                  <input
-                    type="text"
-                    id="customer-name"
-                    name="customerName"
-                    placeholder="Nguyễn Văn A"
-                    required
-                  />
-                </div>
-
-                <div className="field">
-                  <label htmlFor="phone">Số điện thoại</label>
-                  <input
-                    type="tel"
-                    id="phone"
-                    name="phone"
-                    placeholder="0912345678"
-                    required
-                  />
-                </div>
-              </div>
-
+          <form onSubmit={submit}>
+            <div className="field-row">
               <div className="field">
-                <label htmlFor="address">Địa chỉ giao hàng</label>
+                <label htmlFor="customer-name">Họ và tên người nhận</label>
                 <input
-                  type="text"
-                  id="address"
-                  name="address"
-                  placeholder="Nhập địa chỉ giao hàng"
+                  id="customer-name"
                   required
+                  maxLength={120}
+                  placeholder="Nguyễn Văn A"
+                  value={form.receiverName}
+                  onChange={(e) => setForm({ ...form, receiverName: e.target.value })}
                 />
               </div>
-
-              <div className="form-actions">
-                <button type="reset" className="btn btn--ghost">
-                  Làm mới
-                </button>
-                <button type="button" className="btn btn--indigo">
-                  Tạo đơn hàng
-                </button>
+              <div className="field">
+                <label htmlFor="phone">Số điện thoại</label>
+                <input
+                  id="phone"
+                  type="tel"
+                  required
+                  placeholder="0912345678"
+                  value={form.receiverPhone}
+                  onChange={(e) => setForm({ ...form, receiverPhone: e.target.value })}
+                />
               </div>
-            </form>
-          </section>
+            </div>
 
+            <div className="field">
+              <label htmlFor="address">Địa chỉ giao hàng</label>
+              <input
+                id="address"
+                required
+                maxLength={500}
+                placeholder="Nhập địa chỉ giao hàng"
+                value={form.shippingAddress}
+                onChange={(e) => setForm({ ...form, shippingAddress: e.target.value })}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="order-note">Ghi chú (không bắt buộc)</label>
+              <input
+                id="order-note"
+                maxLength={500}
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="order-payment">Phương thức thanh toán</label>
+              <select
+                id="order-payment"
+                value={form.paymentMethod}
+                onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
+              >
+                {Object.entries(PAYMENT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="order-source">Sản phẩm trong đơn</label>
+              <select id="order-source" value={source} onChange={(e) => setSource(e.target.value)}>
+                <option value="cart">Đặt toàn bộ giỏ hàng hiện tại ({cart?.totalQuantity || 0} sản phẩm)</option>
+                <option value="manual">Chọn sản phẩm</option>
+              </select>
+            </div>
+
+            {source === "cart" &&
+              (cartItems.length === 0 ? (
+                <p className="muted">Giỏ hàng đang trống. Hãy thêm sản phẩm ở Cửa hàng, hoặc chọn "Chọn sản phẩm".</p>
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Sản phẩm</th>
+                        <th>Đơn giá</th>
+                        <th>SL</th>
+                        <th>Thành tiền</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cartItems.map((it) => (
+                        <tr key={it.id}>
+                          <td>
+                            {it.available ? it.name : <em>Sản phẩm không còn được bán</em>}
+                            {it.available && it.exceedsStock && <small className="orange"> · chỉ còn {it.availableQuantity}</small>}
+                            {it.available && !it.inStock && <small className="red"> · hết hàng</small>}
+                          </td>
+                          <td className="price">{it.available ? money(it.unitPrice) : "—"}</td>
+                          <td>{it.quantity}</td>
+                          <td className="price">{it.available ? money(it.lineTotal) : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p>
+                    Tạm tính: <strong>{money(cart?.subtotal)}</strong> (phí vận chuyển tính khi tạo đơn)
+                  </p>
+                </div>
+              ))}
+
+            {source === "manual" && productsError && (
+              <div className="alert alert--error" role="alert">{productsError}</div>
+            )}
+
+            {source === "manual" &&
+              rows.map((row, index) => (
+                <div className="field-row" key={index}>
+                  <div className="field">
+                    <label htmlFor={`product-${index}`}>Sản phẩm</label>
+                    <select
+                      id={`product-${index}`}
+                      value={row.productId}
+                      onChange={(e) => updateRow(index, { productId: e.target.value })}
+                    >
+                      <option value="">— Chọn sản phẩm —</option>
+                      {row.productId && !productById.has(row.productId) && (
+                        <option value={row.productId}>Sản phẩm không còn trong danh sách</option>
+                      )}
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {money(p.price)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`qty-${index}`}>Số lượng</label>
+                    <input
+                      id={`qty-${index}`}
+                      type="number"
+                      min="1"
+                      max="1000"
+                      value={row.quantity}
+                      onChange={(e) => updateRow(index, { quantity: e.target.value })}
+                    />
+                  </div>
+                  {rows.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+                    >
+                      Xóa dòng
+                    </button>
+                  )}
+                </div>
+              ))}
+
+            <div className="form-actions">
+              {source === "manual" && rows.length < 50 && (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => setRows((current) => [...current, { productId: "", quantity: 1 }])}
+                >
+                  Thêm sản phẩm
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  setForm(EMPTY_FORM);
+                  setRows([{ productId: "", quantity: 1 }]);
+                }}
+              >
+                Làm mới
+              </button>
+              <button type="submit" className="btn btn--indigo" disabled={busy}>
+                {busy ? "Đang tạo…" : "Tạo đơn hàng"}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        {detail && (
           <section className="panel">
             <div className="panel-head">
               <div>
-                <h2>Danh sách đơn hàng</h2>
-                <p>Theo dõi trạng thái và thông tin các đơn hàng.</p>
+                <h2>Đơn {detail.orderCode}</h2>
+                <p>
+                  <span className={`status ${STATUS_CLASS[detail.status] || "moving"}`}>
+                    {STATUS_LABELS[detail.status] || detail.status}
+                  </span>{" "}
+                  · tạo lúc {date(detail.createdAt)}
+                  {detail.status === "PENDING" && ` · giữ hàng đến ${date(detail.reservationExpiresAt)}`}
+                </p>
               </div>
+              <button type="button" className="btn btn--ghost" onClick={() => setDetail(null)}>
+                Đóng
+              </button>
             </div>
+
+            <p>
+              <strong>{detail.receiverName}</strong> · {detail.receiverPhone}
+              <br />
+              {detail.shippingAddress}
+              {detail.note && (
+                <>
+                  <br />
+                  Ghi chú: {detail.note}
+                </>
+              )}
+              <br />
+              Thanh toán: {PAYMENT_LABELS[detail.paymentMethod] || detail.paymentMethod || "—"}
+              {detail.trackingCode && (
+                <>
+                  <br />
+                  Mã vận đơn: <strong>{detail.trackingCode}</strong> (tra cứu ở trang Vận chuyển)
+                </>
+              )}
+              {detail.cancelReason && (
+                <>
+                  <br />
+                  Lý do hủy: {detail.cancelReason}
+                </>
+              )}
+            </p>
 
             <div style={{ overflowX: "auto" }}>
               <table>
                 <thead>
                   <tr>
+                    <th>Sản phẩm</th>
+                    <th>SKU</th>
+                    <th>Đơn giá</th>
+                    <th>SL</th>
+                    <th>Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.items.map((item) => (
+                    <tr key={item.productId}>
+                      <td>{item.productName}</td>
+                      <td>{item.sku || "—"}</td>
+                      <td className="price">{money(item.unitPrice)}</td>
+                      <td>{item.quantity}</td>
+                      <td className="price">{money(item.lineTotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <p>
+              Tạm tính: {money(detail.subtotal)} · Phí vận chuyển: {money(detail.shippingFee)} ·{" "}
+              <strong>Tổng: {money(detail.totalAmount)}</strong>
+            </p>
+
+            <h3>Lịch sử</h3>
+            <div className="shipping-timeline">
+              {detail.history.map((event, index) => (
+                <div key={index} className={`timeline-item ${index === detail.history.length - 1 ? "active" : "completed"}`}>
+                  <span className="timeline-dot">{index === detail.history.length - 1 ? "•" : "✓"}</span>
+                  <div>
+                    <strong>{STATUS_LABELS[event.toStatus] || event.toStatus}</strong>
+                    <small>{date(event.createdAt)}</small>
+                    {event.note && <p>{event.note}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Danh sách đơn hàng</h2>
+              <p>{visible.length} đơn hàng</p>
+            </div>
+            <button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>
+              Tải lại
+            </button>
+          </div>
+
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="order-search">Tìm theo mã đơn, người nhận{admin ? " hoặc khách hàng" : ""}</label>
+              <input id="order-search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="order-filter">Trạng thái</label>
+              <select
+                id="order-filter"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  load(me?.role, e.target.value);
+                }}
+              >
+                <option value="ALL">Tất cả</option>
+                {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {loading ? (
+            <p role="status">Đang tải…</p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table>
+                <thead>
+                  <tr>
                     <th>Mã đơn</th>
-                    <th>Khách hàng</th>
+                    <th>Người nhận</th>
+                    {admin && <th>Khách hàng</th>}
                     <th>Tổng tiền</th>
                     <th>Trạng thái</th>
+                    <th>Thời gian</th>
                     <th>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>ORD001</td>
-                    <td>Nguyễn Văn A</td>
-                    <td>500.000₫</td>
-                    <td>
-                      <span className="status waiting">Đang xử lý</span>
-                    </td>
-                    <td>
-                      <button type="button" className="btn btn--ghost">
-                        Chi tiết
-                      </button>
-                      <button type="button" className="btn btn--ghost">
-                        Hủy đơn
-                      </button>
-                    </td>
-                  </tr>
+                  {visible.map((order) => (
+                    <tr key={order.id}>
+                      <td>{order.orderCode}</td>
+                      <td>{order.receiverName}</td>
+                      {admin && <td>{order.userId}</td>}
+                      <td className="price">{money(order.totalAmount)}</td>
+                      <td>
+                        <span className={`status ${STATUS_CLASS[order.status] || "moving"}`}>
+                          {STATUS_LABELS[order.status] || order.status}
+                        </span>
+                      </td>
+                      <td>{date(order.createdAt)}</td>
+                      <td>{actionsFor(order)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
+              {visible.length === 0 && <p>Chưa có đơn hàng phù hợp.</p>}
             </div>
-          </section>
-        </div>
-      </main>
-
-      <footer className="site-footer">
-        <div className="container">
-          <div className="footer-grid">
-            <div className="footer-brand">
-              <div className="mark">
-                <span className="brand-mark">S</span> Sprylo
-              </div>
-              <p>Đồ công nghệ chính hãng — giao nhanh, hỗ trợ tận tâm.</p>
-            </div>
-
-            <div className="footer-col">
-              <h4>Danh mục nổi bật</h4>
-              <ul>
-                <li><a href="/products">Laptop & PC</a></li>
-                <li><a href="/products">Nhà thông minh</a></li>
-                <li><a href="/products">Đồng hồ thông minh</a></li>
-                <li><a href="/products">Tai nghe</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Hỗ trợ khách hàng</h4>
-              <ul>
-                <li><a href="/account">Tài khoản của tôi</a></li>
-                <li><a href="/orders">Đơn hàng của tôi</a></li>
-                <li><a href="/shipping">Chính sách vận chuyển</a></li>
-                <li><a href="#">Trung tâm trợ giúp</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Tài nguyên</h4>
-              <ul>
-                <li><a href="#">Blog</a></li>
-                <li><a href="#">Bản tin</a></li>
-                <li><a href="#">Hỗ trợ</a></li>
-                <li><a href="#">Đánh giá</a></li>
-              </ul>
-            </div>
-
-            <div className="footer-col">
-              <h4>Về chúng tôi</h4>
-              <ul>
-                <li><a href="#">Giới thiệu</a></li>
-                <li><a href="/">Liên hệ</a></li>
-                <li><a href="#">Điều khoản</a></li>
-                <li><a href="#">Quyền riêng tư</a></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="footer-bottom">
-            <span>© 2026 Sprylo · IT4409 — Nhóm 16</span>
-            <span>Microservices · Spring Boot</span>
-          </div>
-        </div>
-      </footer>
-    </div>
+          )}
+        </section>
+      </div>
+    </G16MartShell>
   );
 }

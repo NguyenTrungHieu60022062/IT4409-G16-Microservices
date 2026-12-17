@@ -1,6 +1,5 @@
 
-đây là phần thay đổi
-# Sprylo Frontend – React + Vite
+# G16-Mart Frontend – React + Vite
 
 Frontend prototype được chuyển từ các file HTML ban đầu sang React Single Page Application (SPA).
 
@@ -19,7 +18,9 @@ npm install
 npm run dev
 ```
 
-Mở URL local mà Vite hiển thị trong terminal.
+Mở URL local mà Vite hiển thị trong terminal. Mọi API được gọi qua đường dẫn `/api/...` cùng origin;
+Vite dev server chuyển tiếp `/api` tới API Gateway ở `http://localhost:8080` (đổi bằng `VITE_DEV_GATEWAY_URL`,
+xem `.env.example`). Khi chạy bằng Docker, nginx của frontend làm việc này.
 
 Tạo bản build để kiểm tra:
 
@@ -49,22 +50,21 @@ frontend/
 │   │   └── Shipping.jsx
 │   └── styles/
 │       └── global.css
-└── pages/                 # HTML gốc, giữ lại để đối chiếu
 ```
 
 ## 4. Các route SPA
 
-| URL | Component | File HTML nguồn |
-|---|---|---|
-| `/account` | Account | `account.html` |
-| `/cart` | CartService | `cartservice.html` |
-| `/login` | Login | `login.html` |
-| `/register` | Register | `register.html` |
-| `/notifications` | Notification | `notification.html` |
-| `/orders` | Order | `order.html` |
-| `/payments` | Payment | `payment.html` |
-| `/products` | ProductInventory | `product&inventory.html` |
-| `/shipping` | Shipping | `shipping.html` |
+| URL | Component |
+|---|---|
+| `/account` | Account |
+| `/cart` | CartService (cart-service) |
+| `/login` | Login |
+| `/register` | Register |
+| `/notifications` | Notification |
+| `/orders` | Order |
+| `/payments` | Payment |
+| `/products` | ProductInventory (product-service) |
+| `/shipping` | Shipping |
 
 Điều hướng giữa các route được React Router xử lý ở phía client, không tải lại toàn bộ document.
 
@@ -79,20 +79,9 @@ frontend/
 - CSS dùng chung đặt trong `src/styles`; CSS riêng từng trang có thể đặt tại `src/styles/pages`.
 - Logic gọi API nên được tách vào `src/services`, không viết lẫn vào JSX.
 
-## 6. Những giới hạn của file ZIP nguồn
+## 6. Nguồn gốc
 
-Bản ZIP ban đầu chỉ chứa README và các file HTML. Không có file CSS, JavaScript, ảnh hoặc backend được đính kèm.
-
-Một số HTML gốc tham chiếu tới các tài nguyên chưa có trong ZIP, ví dụ:
-
-- `assets/css/styles.css`
-- `assets/css/auth.css`
-- `notification.css`, `payment.css`, `shipping.css`
-- `assets/js/main.js`, `assets/js/api.js`, `assets/js/auth.js` và các file JS khác.
-
-Vì vậy, bản chuyển đổi này giữ lại cấu trúc và nội dung HTML có trong ZIP, tạo lớp CSS nền tối thiểu và bỏ các thẻ script tham chiếu tới file JS không tồn tại. Giao diện gốc chưa thể được khôi phục chính xác cho đến khi có CSS và tài nguyên tương ứng. Các nút/form hiện vẫn chủ yếu là giao diện tĩnh; chưa tự động có nghiệp vụ/API.
-
-Một số liên kết trong HTML gốc trỏ tới các trang không nằm trong ZIP (ví dụ `shop.html`, `product.html`, `contact.html`, `forgot-password.html`). Các liên kết tới chức năng đã có được ánh xạ sang route SPA; những chức năng không có trong nguồn cần được bổ sung sau.
+Giao diện được chuyển từ các file HTML tĩnh ban đầu (đã xoá khỏi repo sau khi chuyển xong sang React).
 
 ## 7. Việc làm tiếp theo
 

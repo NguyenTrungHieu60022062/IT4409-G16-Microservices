@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SpryloShell from "../components/SpryloShell.jsx";
+import G16MartShell from "../components/G16MartShell.jsx";
 import { authApi, shippingApi } from "../api/authClient.js";
 
 const LABELS = { WAITING_PICKUP: "Chờ lấy hàng", PICKED_UP: "Đã lấy hàng", IN_TRANSIT: "Đang vận chuyển", OUT_FOR_DELIVERY: "Đang giao", DELIVERED: "Đã giao", DELIVERY_FAILED: "Giao thất bại", RETURNED: "Đã hoàn về" };
@@ -65,7 +65,7 @@ export default function Shipping() {
   }
 
   const admin = me?.role === "ADMIN";
-  return <SpryloShell>
+  return <G16MartShell>
     <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Vận chuyển</span></div><h1>Vận chuyển</h1><p>{admin ? "Quản lý vận đơn và cập nhật hành trình." : "Theo dõi vận đơn của bạn."}</p></div></section>
     <div className="container">
       {error && <div className="alert alert--error" role="alert">{error}</div>}{message && <div className="alert alert--success" role="status">{message}</div>}
@@ -81,5 +81,5 @@ export default function Shipping() {
         {loading ? <p role="status">Đang tải…</p> : shipments.length === 0 ? <p>Chưa có vận đơn.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Mã vận đơn</th><th>Order</th>{admin && <><th>Người nhận</th><th>Địa chỉ</th></>}<th>Đơn vị</th><th>Trạng thái</th><th>Cập nhật</th>{admin && <th>Thao tác</th>}</tr></thead><tbody>{shipments.map((s) => <tr key={s.id}><td>{s.trackingCode}</td><td>{s.orderId}</td>{admin && <><td>{s.receiverName}<br />{s.receiverPhone}</td><td>{s.shippingAddress}</td></>}<td>{s.carrier}</td><td><span className={`status ${s.status === "DELIVERED" ? "success" : s.status === "DELIVERY_FAILED" || s.status === "RETURNED" ? "failed" : "moving"}`}>{LABELS[s.status] || s.status}</span></td><td>{date(s.updatedAt)}</td>{admin && <td>{NEXT[s.status]?.length ? <div style={{ display: "flex", gap: 8 }}><select aria-label={`Trạng thái tiếp theo ${s.trackingCode}`} value={nextStatus[s.id] || ""} onChange={(e) => setNextStatus({ ...nextStatus, [s.id]: e.target.value })}><option value="">Chọn trạng thái</option>{NEXT[s.status].map((x) => <option key={x} value={x}>{LABELS[x]}</option>)}</select><button className="btn btn--ghost btn--sm" disabled={!nextStatus[s.id]} onClick={() => update(s)}>Lưu</button></div> : "Hoàn tất"}</td>}</tr>)}</tbody></table></div>}
       </section>}
     </div>
-  </SpryloShell>;
+  </G16MartShell>;
 }

@@ -137,9 +137,14 @@ public class SecurityConfig {
             .formLogin(f -> f.disable())
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST,
-                        "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout")
+                        "/api/auth/register", "/api/auth/login", "/api/auth/google",
+                        "/api/auth/gmail/send-code", "/api/auth/gmail/verify-code",
+                        "/api/auth/verify-email", "/api/auth/resend-verification",
+                        "/api/auth/refresh", "/api/auth/logout")
                     .permitAll()
-                .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json", "/actuator/health").permitAll()
+                .requestMatchers(HttpMethod.GET,
+                        "/api/auth/providers", "/.well-known/jwks.json", "/actuator/health")
+                    .permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/admin/roles").hasAuthority("role:read")
                 .requestMatchers(HttpMethod.GET, "/api/admin/accounts", "/api/admin/accounts/*").hasAuthority("account:read")

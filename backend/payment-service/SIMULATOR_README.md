@@ -29,7 +29,7 @@ Người dùng đã đăng nhập có thể mô phỏng giao dịch đang chờ 
 Ví dụ với `curl` (thay token và UUID bằng giá trị của phiên demo):
 
 ```sh
-curl -X POST http://localhost:8084/api/payments/me/PAYMENT_UUID/simulate \
+curl -X POST http://localhost:8080/api/payments/me/PAYMENT_UUID/simulate \
   -H "Authorization: Bearer ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"result":"SUCCESS"}'
@@ -39,7 +39,7 @@ Kết quả trả về là giao dịch đã cập nhật; `providerReference` c�
 
 ## Chạy
 
-Chạy các service theo hướng dẫn ở README gốc của dự án (Docker Compose). Payment Service dùng cổng `8084`; giao diện web gọi service này qua biến `VITE_PAYMENT_API_URL` (mặc định `http://localhost:8084`).
+Chạy các service theo hướng dẫn ở README gốc của dự án (Docker Compose). Payment Service chạy ở cổng `8084` trong mạng Docker nội bộ và không mở ra máy host; giao diện web và `curl` gọi qua API Gateway `http://localhost:8080` (route `/api/payments/**`).
 
 ## Giới hạn
 

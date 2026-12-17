@@ -1,5 +1,5 @@
 -- =====================================================================
--- Sprylo – User Service database (hồ sơ cá nhân, sổ địa chỉ)
+-- G16-Mart – User Service database (hồ sơ cá nhân, sổ địa chỉ)
 -- DBMS: PostgreSQL 13+
 --
 -- Cách chạy (database rỗng, tên "users" như trong docker-compose.yml):
@@ -24,10 +24,14 @@ CREATE TABLE profiles (
     -- Số điện thoại MÃ HOÁ AES-256-GCM ở tầng ứng dụng: "v1:<base64(iv|ciphertext|tag)>".
     phone_enc   VARCHAR(255),
     dob         DATE,
+    birth_year  INT,
+    gender      VARCHAR(10),
+    address     VARCHAR(255),
     created_at  TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at  TIMESTAMP WITH TIME ZONE NOT NULL,
     -- Optimistic locking: 2 request sửa cùng lúc -> request sau bị từ chối thay vì ghi đè.
-    version     BIGINT       NOT NULL
+    version     BIGINT       NOT NULL,
+    CONSTRAINT ck_profiles_gender CHECK (gender IS NULL OR gender IN ('MALE', 'FEMALE', 'OTHER'))
 );
 
 CREATE TABLE addresses (

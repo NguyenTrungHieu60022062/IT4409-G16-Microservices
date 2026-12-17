@@ -1,5 +1,5 @@
 /**
- * Tầng gọi API cho Auth Service (:8081) và User Service (:8082).
+ * Tầng gọi API tới các service, qua API Gateway.
  *
  * Nguyên tắc bảo mật:
  * - Access token (JWT RS256, hạn 15 phút) CHỈ giữ trong bộ nhớ RAM của module, KHÔNG lưu vào
@@ -10,14 +10,70 @@
  *   khoảng ân hạn (refresh-reuse-grace) khi mở nhiều tab.
  */
 
-const AUTH_BASE = (import.meta.env.VITE_AUTH_API_URL ?? "http://localhost:8081").replace(/\/$/, "");
-const USER_BASE = (import.meta.env.VITE_USER_API_URL ?? "http://localhost:8082").replace(/\/$/, "");
-const NOTIFICATION_BASE = (import.meta.env.VITE_NOTIFICATION_API_URL ?? "http://localhost:8083").replace(/\/$/, "");
-const PAYMENT_BASE = (import.meta.env.VITE_PAYMENT_API_URL ?? "http://localhost:8084").replace(/\/$/, "");
-const SHIPPING_BASE = (import.meta.env.VITE_SHIPPING_API_URL ?? "http://localhost:8085").replace(/\/$/, "");
+// Mọi API đi qua API Gateway. Mặc định gọi cùng origin với trang (đường dẫn /api/...):
+// nginx của frontend (Docker) và Vite dev server (npm run dev) chuyển /api tới gateway :8080.
+// Đặt VITE_API_BASE_URL nếu gateway ở địa chỉ khác (vd http://localhost:8080).
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const AUTH_BASE = API_BASE;
+const USER_BASE = API_BASE;
+const NOTIFICATION_BASE = API_BASE;
+const PAYMENT_BASE = API_BASE;
+const SHIPPING_BASE = API_BASE;
+const PRODUCT_BASE = API_BASE;
+const CART_BASE = API_BASE;
+const ORDER_BASE = API_BASE;
 
 let accessToken = null;
 let refreshPromise = null;
+let cachedUser = null;
+let sessionChecked = false;
+let mePromise = null;
+const authListeners = new Set();
+
+function notifyAuthListeners() {
+  authListeners.forEach((fn) => {
+    try {
+      fn(cachedUser);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function subscribeAuth(listener) {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+export function getCachedUser() {
+  return cachedUser;
+}
+
+export function isSessionChecked() {
+  return sessionChecked;
+}
+
+export async function ensureAuthUser() {
+  if (cachedUser && accessToken) return cachedUser;
+  if (sessionChecked && !accessToken) return null;
+  if (mePromise) return mePromise;
+
+  mePromise = authApi
+    .me()
+    .catch((err) => {
+      if (err?.status === 401) {
+        cachedUser = null;
+        sessionChecked = true;
+        notifyAuthListeners();
+        return null;
+      }
+      throw err;
+    })
+    .finally(() => {
+      mePromise = null;
+    });
+  return mePromise;
+}
 
 export class ApiError extends Error {
   constructor(status, code, message, details = [], retryAfter = null) {
@@ -40,6 +96,9 @@ export function setAccessToken(token) {
 
 export function clearAccessToken() {
   accessToken = null;
+  cachedUser = null;
+  sessionChecked = true;
+  notifyAuthListeners();
 }
 
 function sleep(ms) {
@@ -78,7 +137,7 @@ function toApiError(res, payload) {
     return new ApiError(
       res.status,
       "SERVICE_UNAVAILABLE",
-      "Không kết nối được tới Backend. Kiểm tra các service :8081–:8085 đã chạy chưa."
+      `Máy chủ tạm thời không phản hồi (HTTP ${res.status}). Hệ thống có thể đang khởi động, vui lòng thử lại sau ít phút.`
     );
   }
 
@@ -98,7 +157,7 @@ async function rawFetch(url, options) {
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng hoặc bật Backend (:8081–:8085)."
+      "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng, hoặc kiểm tra frontend và API Gateway (:8080) đã chạy chưa."
     );
   }
 }
@@ -141,14 +200,17 @@ export async function refreshSession() {
   return refreshPromise;
 }
 
-async function request(baseUrl, path, { method = "GET", body, auth = true, includeCredentials = false } = {}) {
+async function request(baseUrl, path, { method = "GET", body, auth = true, includeCredentials = false, headers: extraHeaders } = {}) {
   let token = accessToken;
   if (auth && !token) {
     token = await refreshSession();
   }
+  if (auth && !token) {
+    throw new ApiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập để sử dụng dịch vụ này.");
+  }
 
   const doCall = async (bearerToken) => {
-    const headers = { Accept: "application/json" };
+    const headers = { Accept: "application/json", ...(extraHeaders || {}) };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
@@ -182,13 +244,59 @@ async function request(baseUrl, path, { method = "GET", body, auth = true, inclu
   return payload;
 }
 
-// ===================================================================== Auth API (:8081)
+// ===================================================================== Auth API (/api/auth)
 
 export const authApi = {
+  providers() {
+    return request(AUTH_BASE, "/api/auth/providers", {
+      method: "GET",
+      auth: false,
+    });
+  },
+
   register(email, password) {
     return request(AUTH_BASE, "/api/auth/register", {
       method: "POST",
       body: { email, password },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
+  sendGmailCode(email) {
+    return request(AUTH_BASE, "/api/auth/gmail/send-code", {
+      method: "POST",
+      body: { email },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
+  async loginWithGmailCode(email, code, rememberMe) {
+    const data = await request(AUTH_BASE, "/api/auth/gmail/verify-code", {
+      method: "POST",
+      body: { email, code, rememberMe: Boolean(rememberMe) },
+      auth: false,
+      includeCredentials: true,
+    });
+    setAccessToken(data?.accessToken || null);
+    await this.me().catch(() => null);
+    return data;
+  },
+
+  verifyEmail(email, code) {
+    return request(AUTH_BASE, "/api/auth/verify-email", {
+      method: "POST",
+      body: { email, code },
+      auth: false,
+      includeCredentials: true,
+    });
+  },
+
+  resendVerification(email) {
+    return request(AUTH_BASE, "/api/auth/resend-verification", {
+      method: "POST",
+      body: { email },
       auth: false,
       includeCredentials: true,
     });
@@ -202,6 +310,19 @@ export const authApi = {
       includeCredentials: true,
     });
     setAccessToken(data?.accessToken || null);
+    await this.me().catch(() => null);
+    return data;
+  },
+
+  async loginWithGoogle(credential, rememberMe) {
+    const data = await request(AUTH_BASE, "/api/auth/google", {
+      method: "POST",
+      body: { credential, rememberMe: Boolean(rememberMe) },
+      auth: false,
+      includeCredentials: true,
+    });
+    setAccessToken(data?.accessToken || null);
+    await this.me().catch(() => null);
     return data;
   },
 
@@ -229,12 +350,16 @@ export const authApi = {
     }
   },
 
-  me() {
-    return request(AUTH_BASE, "/api/auth/me", {
+  async me() {
+    const user = await request(AUTH_BASE, "/api/auth/me", {
       method: "GET",
       auth: true,
       includeCredentials: true,
     });
+    cachedUser = user || null;
+    sessionChecked = true;
+    notifyAuthListeners();
+    return user;
   },
 
   async changePassword(currentPassword, newPassword) {
@@ -264,20 +389,27 @@ export const authApi = {
   },
 };
 
-// ===================================================================== User API (:8082)
+// ===================================================================== User API (/api/users)
 
 export const userApi = {
   getProfile() {
     return request(USER_BASE, "/api/users/me", { method: "GET", auth: true });
   },
 
-  updateProfile({ fullName, phone, dob }) {
+  updateProfile({ fullName, phone, dob, birthYear, gender, address }) {
+    const parsedYear =
+      birthYear !== undefined && birthYear !== null && String(birthYear).trim() !== ""
+        ? Number.parseInt(String(birthYear), 10)
+        : null;
     return request(USER_BASE, "/api/users/me", {
       method: "PUT",
       body: {
         fullName: fullName?.trim() ? fullName.trim() : null,
         phone: phone?.trim() ? phone.trim() : null,
         dob: dob || null,
+        birthYear: Number.isFinite(parsedYear) ? parsedYear : null,
+        gender: gender || null,
+        address: address?.trim() ? address.trim() : null,
       },
       auth: true,
     });
@@ -396,6 +528,110 @@ export const shippingApi = {
   },
 };
 
+export const productApi = {
+  list({ keyword, categoryId, minPrice, maxPrice, page = 0, size = 12, sortBy, direction } = {}) {
+    const q = new URLSearchParams();
+    if (keyword) q.set("keyword", keyword);
+    if (categoryId) q.set("categoryId", categoryId);
+    if (minPrice !== undefined && minPrice !== "") q.set("minPrice", minPrice);
+    if (maxPrice !== undefined && maxPrice !== "") q.set("maxPrice", maxPrice);
+    if (sortBy) q.set("sortBy", sortBy);
+    if (direction) q.set("direction", direction);
+    q.set("page", page);
+    q.set("size", size);
+    return request(PRODUCT_BASE, `/api/products?${q}`, { auth: false });
+  },
+  batch(ids) {
+    if (!ids || ids.length === 0) return Promise.resolve([]);
+    const q = ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&");
+    return request(PRODUCT_BASE, `/api/products/batch?${q}`, { auth: false });
+  },
+  categories() {
+    return request(PRODUCT_BASE, "/api/categories?page=0&size=50", { auth: false });
+  },
+  create(data) {
+    return request(PRODUCT_BASE, "/api/products", { method: "POST", body: data, auth: true });
+  },
+  archive(id) {
+    return request(PRODUCT_BASE, `/api/products/${encodeURIComponent(id)}`, { method: "DELETE", auth: true });
+  },
+  createCategory(data) {
+    return request(PRODUCT_BASE, "/api/categories", { method: "POST", body: data, auth: true });
+  },
+  inventory(id) {
+    return request(PRODUCT_BASE, `/api/products/${encodeURIComponent(id)}/inventory`, { auth: true });
+  },
+  adjustInventory(id, quantityChange, description = "") {
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `adj-${Date.now()}-${Math.random()}`;
+    return request(PRODUCT_BASE, `/api/products/${encodeURIComponent(id)}/inventory/adjustments`, {
+      method: "POST", body: { quantityChange: Number(quantityChange), idempotencyKey, description }, auth: true,
+    });
+  },
+};
+
+export const cartApi = {
+  get() {
+    return request(CART_BASE, "/api/cart", { auth: true });
+  },
+  add(productId, quantity = 1) {
+    return request(CART_BASE, "/api/cart/items", { method: "POST", body: { productId, quantity }, auth: true });
+  },
+  update(itemId, quantity) {
+    return request(CART_BASE, `/api/cart/items/${encodeURIComponent(itemId)}`, { method: "PATCH", body: { quantity }, auth: true });
+  },
+  remove(itemId) {
+    return request(CART_BASE, `/api/cart/items/${encodeURIComponent(itemId)}`, { method: "DELETE", auth: true });
+  },
+  clear() {
+    return request(CART_BASE, "/api/cart/items", { method: "DELETE", auth: true });
+  },
+};
+
+export const orderApi = {
+  mine(status) {
+    const query = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
+    return request(ORDER_BASE, `/api/orders/me${query}`, { auth: true });
+  },
+  get(id) {
+    return request(ORDER_BASE, `/api/orders/me/${encodeURIComponent(id)}`, { auth: true });
+  },
+  /**
+   * items bỏ trống/undefined -> đặt toàn bộ giỏ hàng. idempotencyKey giữ nguyên khi bấm đặt lại
+   * để không tạo đơn trùng.
+   */
+  create({ receiverName, receiverPhone, shippingAddress, note, paymentMethod, items }, idempotencyKey) {
+    const body = { receiverName, receiverPhone, shippingAddress, note: note || null, paymentMethod: paymentMethod || null };
+    if (items && items.length > 0) body.items = items;
+    return request(ORDER_BASE, "/api/orders", {
+      method: "POST",
+      body,
+      auth: true,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    });
+  },
+  cancel(id, reason = "") {
+    return request(ORDER_BASE, `/api/orders/me/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      body: { reason: reason || null },
+      auth: true,
+    });
+  },
+  adminList(status) {
+    const query = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
+    return request(ORDER_BASE, `/api/admin/orders${query}`, { auth: true });
+  },
+  adminGet(id) {
+    return request(ORDER_BASE, `/api/admin/orders/${encodeURIComponent(id)}`, { auth: true });
+  },
+  updateStatus(id, status, reason = "") {
+    return request(ORDER_BASE, `/api/admin/orders/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body: { status, reason: reason || null },
+      auth: true,
+    });
+  },
+};
+
 // ===================================================================== Password & Session Helpers
 
 const COMMON_WEAK = new Set([
@@ -443,7 +679,7 @@ export function evaluatePassword(rawPassword, rawEmail = "") {
     const atIdx = normalizedEmail.indexOf("@");
     const localPart = atIdx >= 0 ? normalizedEmail.slice(0, atIdx) : normalizedEmail;
     if (lower === normalizedEmail || (localPart.length >= 4 && lower.includes(localPart))) {
-      return { score: 1, label: "Mật khẩu không được chứa email của bạn.", valid: false };
+      return { score: 1, label: "Mật khẩu không được chứa tên tài khoản của bạn.", valid: false };
     }
   }
 
