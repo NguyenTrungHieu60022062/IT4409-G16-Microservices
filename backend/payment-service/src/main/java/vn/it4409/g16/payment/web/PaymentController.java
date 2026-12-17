@@ -27,6 +27,7 @@ public class PaymentController {
     public record StatusRequest(@NotNull Status status, @Size(max=255) String providerReference, @Size(max=1000) String description) {}
     public record RefundRequest(@NotNull @DecimalMin("0.01") BigDecimal amount, @Size(max=1000) String reason) {}
     public record RefundStatusRequest(@NotNull RefundStatus status) {}
+    public record SimulateRequest(@NotNull Status result) {}
     public record Payment(UUID id, String transactionCode, UUID orderId, UUID customerId, BigDecimal amount, String paymentMethod, String status, String providerReference, OffsetDateTime paidAt, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
     public record Refund(UUID id, UUID paymentId, String refundCode, BigDecimal amount, String reason, String status, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
     private static final org.springframework.jdbc.core.RowMapper<Payment> PAYMENT = (r,n) -> new Payment(r.getObject("id",UUID.class),r.getString("transaction_code"),r.getObject("order_id",UUID.class),r.getObject("customer_id",UUID.class),r.getBigDecimal("amount"),r.getString("payment_method"),r.getString("status"),r.getString("provider_reference"),r.getObject("paid_at",OffsetDateTime.class),r.getObject("created_at",OffsetDateTime.class),r.getObject("updated_at",OffsetDateTime.class));
@@ -46,6 +47,17 @@ public class PaymentController {
         return paymentId==null?db.query(sql,mapper):db.query(sql,mapper,paymentId);
     }
     @GetMapping("/api/payments/me/{id}") public Payment getMine(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) { return getOwned(id,subject(jwt)); }
+    @PostMapping("/api/payments/me/{id}/simulate") @Transactional
+    public Payment simulate(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody SimulateRequest req) {
+        UUID customerId=subject(jwt); Payment p=lock(id);
+        if (!p.customerId().equals(customerId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!p.status().equals("PENDING") || (req.result()!=Status.SUCCESS && req.result()!=Status.FAILED))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only pending payments can be simulated as SUCCESS or FAILED");
+        String reference="SIM-"+UUID.randomUUID().toString().replace("-","").substring(0,16).toUpperCase();
+        db.update("UPDATE payments SET status=?,provider_reference=?,paid_at=CASE WHEN ?='SUCCESS' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=?",req.result().name(),reference,req.result().name(),id);
+        db.update("INSERT INTO payment_events(payment_id,old_status,new_status,description) VALUES (?,?,?,?)",id,p.status(),req.result().name(),"Simulated payment gateway result");
+        return getOwned(id,customerId);
+    }
     @PostMapping("/api/admin/payments/{id}/status") @Transactional
     public Payment changeStatus(@PathVariable UUID id,@Valid @RequestBody StatusRequest req) {
         Payment p=lock(id); Status next=req.status();
