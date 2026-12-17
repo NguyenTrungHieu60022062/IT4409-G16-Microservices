@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -41,6 +44,7 @@ import vn.it4409.g16.order.order.entity.OrderStatus;
 import vn.it4409.g16.order.order.entity.PaymentMethod;
 import vn.it4409.g16.order.order.repository.OrderRepository;
 import vn.it4409.g16.order.order.service.OrderService;
+import vn.it4409.g16.order.order.service.OrderStatusChanged;
 import vn.it4409.g16.order.web.ApiException;
 
 /** Luồng đơn hàng -> Payment Service / Shipping Service (các client được mock). */
@@ -53,6 +57,7 @@ class OrderPaymentShippingFlowTest {
     private ProductClient products;
     private PaymentClient payments;
     private ShippingClient shipping;
+    private ApplicationEventPublisher events;
     private OrderService service;
 
     @BeforeEach
@@ -66,7 +71,7 @@ class OrderPaymentShippingFlowTest {
                 "http://product", "http://cart", "http://payment", "http://shipping", "G16-Mart Express",
                 "token", new BigDecimal("30000"), new BigDecimal("500000"));
         service = new OrderService(orders, products, mock(CartClient.class), payments, shipping, props,
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class), events = mock(ApplicationEventPublisher.class));
     }
 
     // ------------------------------------------------------------------ đặt đơn
@@ -83,6 +88,10 @@ class OrderPaymentShippingFlowTest {
         assertEquals(payment.id(), response.paymentId());
         assertEquals(PaymentMethod.BANK_TRANSFER, response.paymentMethod());
         assertEquals(OrderStatus.PENDING, response.status());
+        OrderStatusChanged created = onlyEvent();
+        assertEquals(null, created.previous());
+        assertEquals(OrderStatus.PENDING, created.status());
+        assertEquals(USER, created.userId());
     }
 
     @Test
@@ -112,6 +121,7 @@ class OrderPaymentShippingFlowTest {
         assertEquals(OrderStatus.PENDING, order.getStatus());
         verify(products, never()).confirmReservation(any());
         verify(shipping, never()).ensureShipment(any());
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -204,6 +214,9 @@ class OrderPaymentShippingFlowTest {
         verify(products).releaseReservation(order.getReservationId());
         verify(payments).cancelPayment(order.getId(), "Đổi ý");
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        OrderStatusChanged event = onlyEvent();
+        assertEquals(OrderStatus.CANCELLED, event.status());
+        assertEquals("Đổi ý", event.reason());
     }
 
     @Test
@@ -213,6 +226,7 @@ class OrderPaymentShippingFlowTest {
 
         assertEquals(true, service.expireIfDue(order.getId()));
         verify(payments).cancelPayment(eq(order.getId()), anyString());
+        assertEquals(OrderStatus.EXPIRED, onlyEvent().status());
     }
 
     // ------------------------------------------------------------------ đồng bộ từ vận đơn
@@ -239,6 +253,9 @@ class OrderPaymentShippingFlowTest {
         assertEquals(List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.SHIPPING, OrderStatus.COMPLETED),
                 order.getEvents().stream().map(e -> e.getToStatus()).toList());
         verify(payments, never()).completePayment(any(), any());
+        OrderStatusChanged event = onlyEvent();
+        assertEquals(OrderStatus.CONFIRMED, event.previous());
+        assertEquals(OrderStatus.COMPLETED, event.status());
     }
 
     @Test
@@ -259,6 +276,7 @@ class OrderPaymentShippingFlowTest {
         service.syncShipmentStatus(completed.getId(), "DELIVERED");
         service.syncShipmentStatus(completed.getId(), "DELIVERED");
         verify(payments).completePayment(eq(completed.getId()), anyString());
+        assertEquals(OrderStatus.COMPLETED, onlyEvent().status());
 
         CustomerOrder failed = shippingOrder(PaymentMethod.COD);
         service.syncShipmentStatus(failed.getId(), "DELIVERY_FAILED");
@@ -278,6 +296,7 @@ class OrderPaymentShippingFlowTest {
 
         assertThrows(ApiException.class, () -> service.syncShipmentStatus(order.getId(), "DELIVERED"));
         assertEquals(OrderStatus.SHIPPING, order.getStatus());
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -288,6 +307,13 @@ class OrderPaymentShippingFlowTest {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Sự kiện OrderStatusChanged duy nhất đã phát (thất bại nếu có 0 hoặc nhiều hơn 1). */
+    private OrderStatusChanged onlyEvent() {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(1)).publishEvent(captor.capture());
+        return (OrderStatusChanged) captor.getValue();
+    }
 
     private CustomerOrder shippingOrder(PaymentMethod method) {
         CustomerOrder order = storedOrder(method);

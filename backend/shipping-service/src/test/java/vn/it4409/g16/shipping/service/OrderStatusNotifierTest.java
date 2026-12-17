@@ -26,7 +26,7 @@ class OrderStatusNotifierTest {
         when(client.isEnabled()).thenReturn(true);
         doThrow(new ResourceAccessException("down")).when(client).reportShipmentStatus(any(), any());
 
-        notifier.onStatusChanged(new ShipmentStatusChanged(UUID.randomUUID(), orderId, ShipmentStatus.DELIVERED));
+        notifier.onStatusChanged(new ShipmentStatusChanged(UUID.randomUUID(), orderId, ShipmentStatus.DELIVERED, null, null, null));
 
         verify(client).reportShipmentStatus(orderId, "DELIVERED");
     }
@@ -34,9 +34,9 @@ class OrderStatusNotifierTest {
     @Test
     void skipsIrrelevantStatusesAndDisabledClient() {
         when(client.isEnabled()).thenReturn(true);
-        notifier.onStatusChanged(new ShipmentStatusChanged(UUID.randomUUID(), orderId, ShipmentStatus.DELIVERY_FAILED));
+        notifier.onStatusChanged(new ShipmentStatusChanged(UUID.randomUUID(), orderId, ShipmentStatus.DELIVERY_FAILED, null, null, null));
         when(client.isEnabled()).thenReturn(false);
-        notifier.onStatusChanged(new ShipmentStatusChanged(UUID.randomUUID(), orderId, ShipmentStatus.DELIVERED));
+        notifier.onStatusChanged(new ShipmentStatusChanged(UUID.randomUUID(), orderId, ShipmentStatus.DELIVERED, null, null, null));
 
         verify(client, never()).reportShipmentStatus(any(), any());
     }

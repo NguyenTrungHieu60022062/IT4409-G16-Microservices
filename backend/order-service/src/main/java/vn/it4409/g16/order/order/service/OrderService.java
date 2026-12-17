@@ -15,6 +15,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -77,6 +78,7 @@ public class OrderService {
     private final ShippingClient shipping;
     private final OrderProperties properties;
     private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
 
     public OrderService(
             OrderRepository orders,
@@ -85,7 +87,8 @@ public class OrderService {
             PaymentClient payments,
             ShippingClient shipping,
             OrderProperties properties,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events
     ) {
         this.orders = orders;
         this.products = products;
@@ -94,6 +97,7 @@ public class OrderService {
         this.shipping = shipping;
         this.properties = properties;
         this.tx = new TransactionTemplate(transactionManager);
+        this.events = events;
     }
 
     // ------------------------------------------------------------------ tạo đơn
@@ -196,6 +200,7 @@ public class OrderService {
         if (fromCart) {
             carts.clear(bearerToken);
         }
+        events.publishEvent(OrderStatusChanged.of(order, null));
         return createPaymentQuietly(order, response);
     }
 
@@ -264,6 +269,7 @@ public class OrderService {
         CustomerOrder order = orders.findByIdAndUserIdForUpdate(orderId, userId)
                 .orElseThrow(OrderService::notFound);
         cancelLocked(order, userId, reasonOrDefault(reason, "Khách hàng hủy đơn"));
+        publishIfChanged(order, OrderStatus.PENDING);
         return OrderResponse.from(order);
     }
 
@@ -274,7 +280,18 @@ public class OrderService {
     @Transactional(noRollbackFor = ApiException.class)
     public OrderResponse updateStatus(UUID actorId, UUID orderId, OrderStatus target, String reason) {
         CustomerOrder order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::notFound);
+        OrderStatus before = order.getStatus();
+        try {
+            applyStatus(order, actorId, target, reason);
+        } finally {
+            // Cả khi ném ApiException (vd. xác nhận lúc đã hết hạn giữ hàng -> EXPIRED vẫn được lưu).
+            // Transaction rollback thì sự kiện bị bỏ, không gửi thông báo.
+            publishIfChanged(order, before);
+        }
+        return OrderResponse.from(order);
+    }
 
+    private void applyStatus(CustomerOrder order, UUID actorId, OrderStatus target, String reason) {
         switch (target) {
             case CONFIRMED -> confirmLocked(order, actorId, reason);
             case CANCELLED -> cancelLocked(order, actorId, reasonOrDefault(reason, "Quản trị viên hủy đơn"));
@@ -292,7 +309,13 @@ public class OrderService {
                     "INVALID_ORDER_TRANSITION",
                     "Không thể chuyển thủ công sang trạng thái " + target + ".");
         }
-        return OrderResponse.from(order);
+    }
+
+    /** Phát OrderStatusChanged nếu trạng thái đơn đã đổi (xử lý sau khi commit, xem CustomerNotifier). */
+    private void publishIfChanged(CustomerOrder order, OrderStatus before) {
+        if (order.getStatus() != before) {
+            events.publishEvent(OrderStatusChanged.of(order, before));
+        }
     }
 
     private void confirmLocked(CustomerOrder order, UUID actorId, String reason) {
@@ -348,6 +371,7 @@ public class OrderService {
     @Transactional
     public OrderResponse syncShipmentStatus(UUID orderId, String shipmentStatus) {
         CustomerOrder order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::notFound);
+        OrderStatus before = order.getStatus();
         String status = shipmentStatus == null ? "" : shipmentStatus.trim().toUpperCase();
         switch (status) {
             case "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY" -> {
@@ -367,6 +391,8 @@ public class OrderService {
                 // WAITING_PICKUP, DELIVERY_FAILED, RETURNED...: admin tự xử lý trên đơn.
             }
         }
+        // DELIVERED khi đơn đang CONFIRMED đi qua SHIPPING rồi COMPLETED: chỉ báo trạng thái cuối.
+        publishIfChanged(order, before);
         return OrderResponse.from(order);
     }
 
@@ -449,6 +475,7 @@ public class OrderService {
         }
         order.transitionTo(OrderStatus.EXPIRED, null, "Hết thời gian giữ hàng");
         cancelPaymentQuietly(order, "Đơn hết thời gian giữ hàng");
+        publishIfChanged(order, OrderStatus.PENDING);
         return true;
     }
 

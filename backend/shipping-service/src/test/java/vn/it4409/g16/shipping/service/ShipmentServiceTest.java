@@ -63,7 +63,7 @@ class ShipmentServiceTest {
 
         verify(repo).updateStatus(id, ShipmentStatus.DELIVERED);
         verify(repo).insertEvent(id, ShipmentStatus.DELIVERED, "Ha Noi", null);
-        verify(events).publishEvent(new ShipmentStatusChanged(id, orderId, ShipmentStatus.DELIVERED));
+        verify(events).publishEvent(new ShipmentStatusChanged(id, orderId, ShipmentStatus.DELIVERED, CUSTOMER, "SP-1", null));
     }
 
     @Test

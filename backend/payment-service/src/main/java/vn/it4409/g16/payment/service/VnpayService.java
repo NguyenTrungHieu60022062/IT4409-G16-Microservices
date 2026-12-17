@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,17 +60,25 @@ public class VnpayService {
     private final VnpayProperties vnpay;
     private final List<String> allowedOrigins;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     @Autowired
-    public VnpayService(PaymentRepository payments, VnpayProperties vnpay, ServiceProperties service) {
-        this(payments, vnpay, service.allowedOrigins(), Clock.system(VN));
+    public VnpayService(PaymentRepository payments, VnpayProperties vnpay, ServiceProperties service,
+                        ApplicationEventPublisher events) {
+        this(payments, vnpay, service.allowedOrigins(), Clock.system(VN), events);
     }
 
     VnpayService(PaymentRepository payments, VnpayProperties vnpay, List<String> allowedOrigins, Clock clock) {
+        this(payments, vnpay, allowedOrigins, clock, event -> { });
+    }
+
+    VnpayService(PaymentRepository payments, VnpayProperties vnpay, List<String> allowedOrigins, Clock clock,
+                 ApplicationEventPublisher events) {
         this.payments = payments;
         this.vnpay = vnpay;
         this.allowedOrigins = allowedOrigins == null ? List.of() : allowedOrigins;
         this.clock = clock;
+        this.events = events;
     }
 
     // ------------------------------------------------------------------ bước 1: tạo URL thanh toán
@@ -157,6 +166,9 @@ public class VnpayService {
             payments.insertEvent(p.id(), PaymentStatus.PENDING, PaymentStatus.PENDING, detail);
         }
         Payment updated = payments.findById(p.id()).orElse(p);
+        // IPN và trang return cùng báo một lần thanh toán: khoá theo vnp_TxnRef để chỉ có một thông báo.
+        events.publishEvent(PaymentResult.of(updated, success, responseMessage,
+                "payment:" + p.id() + ":" + (success ? "SUCCESS" : "VNPAY_FAILED:" + txnRef)));
         return new CallbackResult("00", "Confirm Success", success, responseCode, responseMessage, updated);
     }
 

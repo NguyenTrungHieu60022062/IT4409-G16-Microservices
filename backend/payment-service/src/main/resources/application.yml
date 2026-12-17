@@ -30,3 +30,5 @@ payment:
     return-path: /payments/vnpay-return
     default-return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payments/vnpay-return}
     expire-minutes: ${VNPAY_EXPIRE_MINUTES:15}
+  # Tạo thông báo cho khách khi thanh toán thành công / thất bại. Bỏ trống = không gửi.
+  notification-service-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8083}

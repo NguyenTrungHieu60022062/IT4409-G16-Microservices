@@ -50,6 +50,8 @@ order:
   cart-service-url: ${CART_SERVICE_URL:http://localhost:8087}
   payment-service-url: ${PAYMENT_SERVICE_URL:http://localhost:8084}
   shipping-service-url: ${SHIPPING_SERVICE_URL:http://localhost:8085}
+  # Tự tạo thông báo cho khách khi đơn đổi trạng thái. Bỏ trống = không gửi.
+  notification-service-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8083}
   # Đơn vị vận chuyển ghi vào vận đơn tạo tự động khi admin xác nhận đơn
   shipping-carrier: ${ORDER_SHIPPING_CARRIER:G16-Mart Express}
   # Dùng chung giá trị ORDER_SERVICE_TOKEN với product/payment/shipping-service (header X-Internal-Service-Token)
