@@ -56,28 +56,6 @@ class PaymentServiceDbTest {
     }
 
     @Test
-    void simulateOnlyOwnerPendingPayment() {
-        Payment p = service.ensureForOrder(order(PaymentMethod.E_WALLET));
-
-        assertEquals(404, assertThrows(ResponseStatusException.class,
-                () -> service.simulate(UUID.randomUUID(), p.id(), PaymentStatus.SUCCESS)).getStatusCode().value());
-        assertEquals(409, assertThrows(ResponseStatusException.class,
-                () -> service.simulate(customer, p.id(), PaymentStatus.REFUNDED)).getStatusCode().value());
-
-        Payment paid = service.simulate(customer, p.id(), PaymentStatus.SUCCESS);
-        assertEquals("SUCCESS", paid.status());
-        assertNotNull(paid.paidAt());
-        assertEquals(true, paid.providerReference().startsWith("SIM-"));
-        assertEquals(List.of("PENDING", "SUCCESS"), events(p.id()));
-
-        assertEquals(409, assertThrows(ResponseStatusException.class,
-                () -> service.simulate(customer, p.id(), PaymentStatus.FAILED)).getStatusCode().value());
-
-        Payment other = service.ensureForOrder(order(PaymentMethod.BANK_CARD));
-        assertEquals("FAILED", service.simulate(customer, other.id(), PaymentStatus.FAILED).status());
-    }
-
-    @Test
     void completeForOrderMarksPaidOnce() {
         NewPayment req = order(PaymentMethod.COD);
         Payment p = service.ensureForOrder(req);

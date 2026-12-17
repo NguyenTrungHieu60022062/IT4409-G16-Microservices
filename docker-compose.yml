@@ -177,6 +177,10 @@ services:
       ALLOWED_ORIGINS: ${FRONTEND_ORIGIN:-http://localhost:5173}
       # Token nội bộ cho /internal/** (order-service gọi sang), cùng giá trị với product/order-service
       ORDER_SERVICE_TOKEN: ${ORDER_SERVICE_TOKEN:?Chưa đặt ORDER_SERVICE_TOKEN trong file .env}
+      # VNPay Sandbox (để trống = tắt nút "Thanh toán qua VNPay"); xem backend/payment-service/VNPAY_README.md
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_RETURN_URL: ${AUTH_FRONTEND_URL:-http://localhost:5173}/payments/vnpay-return
     depends_on:
       postgres-payment:
         condition: service_healthy
