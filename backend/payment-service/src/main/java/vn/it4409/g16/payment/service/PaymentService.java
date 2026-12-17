@@ -77,6 +77,33 @@ public class PaymentService {
         return reload(id);
     }
 
+    // ------------------------------------------------------------------ cổng giả lập
+
+    /**
+     * Cổng thanh toán giả lập (chỉ để demo, không chuyển tiền thật): chủ giao dịch chốt PENDING -> SUCCESS | FAILED,
+     * hệ thống sinh mã tham chiếu giả có tiền tố SIM-. Giao dịch của người khác trả 404.
+     */
+    @Transactional
+    public Payment simulate(UUID customerId, UUID id, PaymentStatus result) {
+        Payment p = payments.findByIdForUpdate(id).orElseThrow(PaymentService::notFound);
+        if (!p.customerId().equals(customerId)) {
+            throw notFound();
+        }
+        if (!p.hasStatus(PaymentStatus.PENDING) || !(result == PaymentStatus.SUCCESS || result == PaymentStatus.FAILED)) {
+            throw conflict("Only pending payments can be simulated as SUCCESS or FAILED");
+        }
+        String reference = "SIM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+        if (result == PaymentStatus.SUCCESS) {
+            payments.markPaid(id, reference);
+        } else {
+            payments.markFailed(id, reference);
+        }
+        payments.insertEvent(id, PaymentStatus.PENDING, result, "Simulated payment gateway result");
+        return reload(id);
+    }
+
+    // ------------------------------------------------------------------ admin (hoàn tiền)
+
     /** Tạo yêu cầu hoàn tiền; tổng hoàn (đã xong + đang chờ) không vượt số tiền giao dịch. */
     @Transactional
     public Refund createRefund(UUID paymentId, BigDecimal amount, String reason) {
