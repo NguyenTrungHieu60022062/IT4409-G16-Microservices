@@ -49,10 +49,6 @@ public class PaymentController {
     public record RefundStatusRequest(@NotNull RefundStatus status) {
     }
 
-    /** Kết quả mô phỏng từ cổng thanh toán giả lập: SUCCESS hoặc FAILED. */
-    public record SimulateRequest(@NotNull PaymentStatus result) {
-    }
-
     @GetMapping("/api/payments/me")
     public List<Payment> mine(@AuthenticationPrincipal Jwt jwt) {
         return payments.listMine(subject(jwt));
@@ -61,13 +57,6 @@ public class PaymentController {
     @GetMapping("/api/payments/me/{id}")
     public Payment getMine(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return payments.getMine(subject(jwt), id);
-    }
-
-    /** Cổng thanh toán giả lập: chủ giao dịch tự chốt kết quả cho giao dịch PENDING của mình. */
-    @PostMapping("/api/payments/me/{id}/simulate")
-    public Payment simulate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
-                            @Valid @RequestBody SimulateRequest request) {
-        return payments.simulate(subject(jwt), id, request.result());
     }
 
     @PostMapping("/api/admin/payments")

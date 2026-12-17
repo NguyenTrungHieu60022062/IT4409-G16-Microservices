@@ -7,6 +7,7 @@ import Login from "./pages/Login.jsx";
 import Notification from "./pages/Notification.jsx";
 import Order from "./pages/Order.jsx";
 import Payment from "./pages/Payment.jsx";
+import VnpayReturn from "./pages/VnpayReturn.jsx";
 import ProductInventory from "./pages/Product&Inventory.jsx";
 import Register from "./pages/Register.jsx";
 import Shipping from "./pages/Shipping.jsx";
@@ -93,6 +94,7 @@ function AppLayout() {
       <Route path="/cart" element={<RequireAuth><CartService /></RequireAuth>} />
       <Route path="/orders" element={<RequireAuth><Order /></RequireAuth>} />
       <Route path="/payments" element={<RequireAuth><Payment /></RequireAuth>} />
+      <Route path="/payments/vnpay-return" element={<VnpayReturn />} />
       <Route path="/shipping" element={<RequireAuth><Shipping /></RequireAuth>} />
       <Route path="/notifications" element={<RequireAuth><Notification /></RequireAuth>} />
       <Route path="*" element={<NotFound />} />
