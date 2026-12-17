@@ -104,6 +104,8 @@
 }
 
 /* ---------- Reset ---------- */
+/* Bỏ margin 8px mặc định của trình duyệt (gây viền trắng quanh thanh trên cùng) */
+html, body { margin: 0; padding: 0; }
 .g16mart *, .g16mart *::before, .g16mart *::after { box-sizing: border-box; }
 .g16mart { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; background: var(--paper); }
 .g16mart {
