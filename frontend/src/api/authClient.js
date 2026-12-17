@@ -476,10 +476,15 @@ export const paymentApi = {
   mine() {
     return request(PAYMENT_BASE, "/api/payments/me", { auth: true });
   },
-  simulate(id, result) {
-    return request(PAYMENT_BASE, `/api/payments/me/${encodeURIComponent(id)}/simulate`, {
-      method: "POST", body: { result }, auth: true,
+  // VNPay Sandbox: backend tạo URL thanh toán có chữ ký; VNPay trả về trang /payments/vnpay-return của origin này
+  vnpayUrl(id) {
+    return request(PAYMENT_BASE, `/api/payments/me/${encodeURIComponent(id)}/vnpay`, {
+      method: "POST", body: { returnOrigin: window.location.origin }, auth: true,
     });
+  },
+  // Gửi nguyên query string VNPay trả về để backend kiểm chữ ký và ghi nhận kết quả
+  vnpayReturn(search) {
+    return request(PAYMENT_BASE, `/api/payments/vnpay/return${search}`, { auth: false });
   },
   adminList() {
     return request(PAYMENT_BASE, "/api/admin/payments", { auth: true });

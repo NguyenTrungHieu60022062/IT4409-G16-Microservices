@@ -57,22 +57,11 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
             Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
           </span>
           <span className="links">
-            {currentUser ? (
-              <>
-                <Link to="/shipping">Tra cứu vận đơn</Link>
-                <Link to="/account">
-                  {currentUser.email} ({currentUser.role})
-                </Link>
-                <button type="button" className="utility-logout" onClick={handleQuickLogout}>
-                  Đăng xuất
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to="/products">Danh sách hàng hóa</Link>
-                <Link to="/login">Đăng nhập</Link>
-                <Link to="/register">Đăng ký</Link>
-              </>
+            {/* Tài khoản, tra cứu vận đơn, đăng nhập/đăng ký đã có ở header và thanh điều hướng; chỉ giữ Đăng xuất */}
+            {currentUser && (
+              <button type="button" className="utility-logout" onClick={handleQuickLogout}>
+                Đăng xuất
+              </button>
             )}
           </span>
         </div>
