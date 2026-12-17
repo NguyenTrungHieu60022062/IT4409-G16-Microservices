@@ -476,6 +476,11 @@ export const paymentApi = {
   mine() {
     return request(PAYMENT_BASE, "/api/payments/me", { auth: true });
   },
+  simulate(id, result) {
+    return request(PAYMENT_BASE, `/api/payments/me/${encodeURIComponent(id)}/simulate`, {
+      method: "POST", body: { result }, auth: true,
+    });
+  },
   adminList() {
     return request(PAYMENT_BASE, "/api/admin/payments", { auth: true });
   },
