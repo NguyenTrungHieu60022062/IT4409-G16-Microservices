@@ -10,4 +10,4 @@ WORKDIR /app
 COPY --from=build /src/target/shipping-service-*.jar app.jar
 USER 10001
 EXPOSE 8085
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-jar", "/app/app.jar"]

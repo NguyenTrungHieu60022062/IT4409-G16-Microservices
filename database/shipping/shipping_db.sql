@@ -1,4 +1,4 @@
--- Sprylo - Shipping Service
+-- G16-Mart - Shipping Service
 -- Database: shipping_db
 -- PostgreSQL 13+
 -- Run this file while connected to shipping_db.

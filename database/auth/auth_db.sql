@@ -1,5 +1,5 @@
 -- =====================================================================
--- Sprylo – Auth Service database (đăng ký, đăng nhập, phân quyền RBAC)
+-- G16-Mart – Auth Service database (đăng ký, đăng nhập, phân quyền RBAC)
 -- DBMS: PostgreSQL 13+
 --
 -- Cách chạy (database rỗng, tên "auth" như trong docker-compose.yml):
@@ -43,19 +43,27 @@ CREATE TABLE role_permissions (
 -- ------------------------------------------------------------------ tài khoản
 
 CREATE TABLE users (
-    id                  UUID         PRIMARY KEY,
-    -- Email luôn được chuẩn hoá (trim + lowercase) trước khi lưu.
-    email               VARCHAR(254) NOT NULL,
-    -- "{argon2}$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>" — KHÔNG BAO GIỜ lưu mật khẩu gốc.
-    password_hash       VARCHAR(255) NOT NULL,
-    role                VARCHAR(20)  NOT NULL,
-    status              VARCHAR(20)  NOT NULL,
-    created_at          TIMESTAMP WITH TIME ZONE NOT NULL,
+    id                      UUID         PRIMARY KEY,
+    -- Tên tài khoản hoặc Email luôn được chuẩn hoá (trim + lowercase) trước khi lưu.
+    email                   VARCHAR(254) NOT NULL,
+    -- "{argon2}$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>" — NULL nếu đăng ký qua Google và chưa đặt mật khẩu riêng.
+    password_hash           VARCHAR(255),
+    role                    VARCHAR(20)  NOT NULL,
+    status                  VARCHAR(20)  NOT NULL,
+    email_verified          BOOLEAN      NOT NULL DEFAULT FALSE,
+    email_verified_at       TIMESTAMP WITH TIME ZONE,
+    google_sub              VARCHAR(64),
+    verification_code_hash  VARCHAR(64),
+    verification_attempts   INT          NOT NULL DEFAULT 0,
+    verification_sent_at    TIMESTAMP WITH TIME ZONE,
+    verification_expires_at TIMESTAMP WITH TIME ZONE,
+    created_at              TIMESTAMP WITH TIME ZONE NOT NULL,
     -- Access token có iat trước mốc này bị từ chối (đổi mật khẩu = vô hiệu hoá token cũ).
-    password_changed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    password_changed_at     TIMESTAMP WITH TIME ZONE NOT NULL,
     -- Lần gần nhất đổi role / khoá tài khoản. Token cấp trước mốc này bị Auth từ chối.
-    authz_changed_at    TIMESTAMP WITH TIME ZONE,
+    authz_changed_at        TIMESTAMP WITH TIME ZONE,
     CONSTRAINT uq_users_email UNIQUE (email),
+    CONSTRAINT uq_users_google_sub UNIQUE (google_sub),
     CONSTRAINT ck_users_status CHECK (status IN ('ACTIVE', 'DISABLED')),
     CONSTRAINT fk_users_role FOREIGN KEY (role) REFERENCES roles (code)
 );

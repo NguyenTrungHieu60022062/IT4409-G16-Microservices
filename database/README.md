@@ -1,4 +1,4 @@
-# Sprylo – Database scripts (Payment, Shipping, Notification)
+# G16-Mart – Database scripts (Payment, Shipping, Notification)
 
 Bộ script này triển khai **3 database riêng** theo tài liệu thiết kế nhóm đã cung cấp:
 - `payment_db`: Payment Service
@@ -61,3 +61,7 @@ WHERE table_schema = 'public'
   AND table_type = 'BASE TABLE'
 ORDER BY table_name;
 ```
+
+## 6. Order database
+
+`order/order_db.sql` tạo `order_db` cho Order Service (`orders`, `order_items`, `order_events`) — nội dung trùng migration Flyway `V1__init_order_schema.sql`. Chi tiết API: `backend/README-order.md`.
