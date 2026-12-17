@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,9 +29,17 @@ public class PaymentService {
     static final int ADMIN_LIMIT = 500;
 
     private final PaymentRepository payments;
+    private final ApplicationEventPublisher events;
 
-    public PaymentService(PaymentRepository payments) {
+    @Autowired
+    public PaymentService(PaymentRepository payments, ApplicationEventPublisher events) {
         this.payments = payments;
+        this.events = events;
+    }
+
+    /** Không phát sự kiện thông báo (dùng trong test). */
+    public PaymentService(PaymentRepository payments) {
+        this(payments, event -> { });
     }
 
     // ------------------------------------------------------------------ đọc
@@ -74,7 +84,11 @@ public class PaymentService {
             payments.markFailed(id, providerReference);
         }
         payments.insertEvent(id, PaymentStatus.PENDING, next, description);
-        return reload(id);
+        Payment updated = reload(id);
+        // Admin chốt kết quả giao dịch trả trước -> báo khách (sau khi commit, xem CustomerNotifier).
+        events.publishEvent(PaymentResult.of(updated, next == PaymentStatus.SUCCESS, description,
+                "payment:" + id + ":" + next));
+        return updated;
     }
 
     /** Tạo yêu cầu hoàn tiền; tổng hoàn (đã xong + đang chờ) không vượt số tiền giao dịch. */

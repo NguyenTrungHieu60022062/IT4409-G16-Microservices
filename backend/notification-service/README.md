@@ -29,15 +29,43 @@ Main functions:
 | POST | `/api/admin/notifications` | Create a notification |
 | GET | `/api/admin/notifications` | Get all notifications |
 | GET | `/api/admin/notifications/summary` | Get notification statistics |
+| POST | `/internal/notifications` | (Nội bộ) order/payment/shipping-service tự tạo thông báo theo sự kiện, header `X-Internal-Service-Token` |
 
 ## 4. Notification Types
 
 The service supports these notification types:
 
 - `ORDER_CONFIRMATION`
+- `ORDER_UPDATE`
 - `PAYMENT_SUCCESS`
+- `PAYMENT_FAILED`
 - `SHIPPING_UPDATE`
 - `PROMOTION`
+
+## 4b. Thông báo tự động theo sự kiện
+
+Các service khác gọi `POST /internal/notifications` sau khi thay đổi đã được commit
+(`@TransactionalEventListener(AFTER_COMMIT)`), nên đơn/giao dịch bị rollback thì không có thông báo.
+Lỗi gọi notification-service chỉ ghi log, không làm hỏng nghiệp vụ chính.
+
+| Service | Sự kiện | Loại | Tiêu đề |
+|---|---|---|---|
+| order-service | Đặt đơn mới | `ORDER_CONFIRMATION` | Đặt hàng thành công |
+| order-service | Đơn CONFIRMED | `ORDER_CONFIRMATION` | Đơn hàng đã được xác nhận |
+| order-service | Đơn SHIPPING | `SHIPPING_UPDATE` | Đơn hàng đang được giao |
+| order-service | Đơn COMPLETED | `ORDER_UPDATE` | Đơn hàng đã hoàn tất |
+| order-service | Đơn CANCELLED / EXPIRED | `ORDER_UPDATE` | Đơn hàng đã bị hủy / hết hạn |
+| payment-service | Thanh toán thành công (VNPay, admin) | `PAYMENT_SUCCESS` | Thanh toán thành công |
+| payment-service | VNPay thất bại/hủy, admin đánh dấu FAILED | `PAYMENT_FAILED` | Thanh toán chưa thành công |
+| shipping-service | Vận đơn OUT_FOR_DELIVERY | `SHIPPING_UPDATE` | Đơn hàng sắp được giao |
+| shipping-service | Vận đơn DELIVERY_FAILED / RETURNED | `SHIPPING_UPDATE` | Giao hàng không thành công / bị hoàn trả |
+
+Mỗi yêu cầu có `eventKey` (vd. `order:{id}:CONFIRMED`, `payment:{id}:SUCCESS`), cột `event_key` là UNIQUE,
+nên gửi lại cùng sự kiện (job đối soát, VNPay gọi cả IPN lẫn return) không tạo thông báo trùng.
+Thông báo tự động được lưu với `delivery_status = SENT` vì nằm ngay trong hộp thư của khách.
+
+Cấu hình: notification-service nhận `ORDER_SERVICE_TOKEN`; order/payment/shipping-service cần
+`NOTIFICATION_SERVICE_URL` (trong docker-compose là `http://notification-service:8083`). Bỏ trống URL = tắt.
 
 ## 5. Notification Management
 

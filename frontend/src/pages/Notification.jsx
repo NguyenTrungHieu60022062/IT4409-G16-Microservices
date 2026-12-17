@@ -9,6 +9,9 @@ const TYPE_LABELS = {
   PAYMENT_SUCCESS: "Thanh toán thành công",
   SHIPPING_UPDATE: "Cập nhật vận chuyển",
   PROMOTION: "Khuyến mãi",
+  // Hai loại dưới chỉ do hệ thống tự tạo theo sự kiện đơn hàng / thanh toán
+  ORDER_UPDATE: "Cập nhật đơn hàng",
+  PAYMENT_FAILED: "Thanh toán chưa thành công",
 };
 
 function date(value) {
@@ -73,7 +76,11 @@ export default function Notification() {
   }
 
   async function markRead(item) {
-    try { await notificationApi.markRead(item.id); await load("CUSTOMER"); }
+    try {
+      await notificationApi.markRead(item.id);
+      window.dispatchEvent(new Event("g16:notifications-changed"));
+      await load("CUSTOMER");
+    }
     catch (err) { setError(err.message || "Không cập nhật được thông báo."); }
   }
 

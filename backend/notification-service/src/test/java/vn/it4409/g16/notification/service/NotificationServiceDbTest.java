@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import vn.it4409.g16.notification.EmbeddedDb;
 import vn.it4409.g16.notification.model.DeliverySummary;
+import vn.it4409.g16.notification.model.EventNotification;
 import vn.it4409.g16.notification.model.NewNotification;
 import vn.it4409.g16.notification.model.NotificationItem;
 import vn.it4409.g16.notification.model.NotificationType;
@@ -73,5 +74,31 @@ class NotificationServiceDbTest {
         assertEquals(before.total() + 2, after.total());
         assertEquals(before.pending() + 2, after.pending());
         assertTrue(service.listAll().stream().anyMatch(i -> i.userId().equals(bob)));
+    }
+
+    @Test
+    void eventNotificationIsDeliveredOncePerEventKey() {
+        String key = "order:" + UUID.randomUUID() + ":CONFIRMED";
+        EventNotification event = new EventNotification(key, alice, NotificationType.ORDER_CONFIRMATION,
+                " Đơn đã được xác nhận ", " Đơn ORD1 đang được chuẩn bị. ");
+
+        assertTrue(service.createFromEvent(event));
+        assertFalse(service.createFromEvent(event));
+
+        List<NotificationItem> inbox = service.listMine(alice, false);
+        assertEquals(1, inbox.size());
+        assertEquals("Đơn đã được xác nhận", inbox.get(0).title());
+        assertEquals("ORDER_CONFIRMATION", inbox.get(0).type());
+        assertEquals("SENT", inbox.get(0).deliveryStatus());
+        assertNotNull(inbox.get(0).sentAt());
+        assertFalse(inbox.get(0).read());
+    }
+
+    @Test
+    void newEventTypesAreAccepted() {
+        for (NotificationType type : NotificationType.values()) {
+            assertTrue(service.createFromEvent(new EventNotification(UUID.randomUUID().toString(), bob, type, "t", "c")));
+        }
+        assertEquals(NotificationType.values().length, service.listMine(bob, false).size());
     }
 }

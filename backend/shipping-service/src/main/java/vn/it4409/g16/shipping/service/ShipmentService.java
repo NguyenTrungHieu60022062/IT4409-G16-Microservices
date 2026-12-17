@@ -69,7 +69,10 @@ public class ShipmentService {
         return shipments.findLatestByOrderId(orderId).orElseThrow(ShipmentService::notFound);
     }
 
-    /** Đổi trạng thái theo vòng đời; sau khi commit sẽ báo order-service (xem OrderStatusNotifier). */
+    /**
+     * Đổi trạng thái theo vòng đời; sau khi commit sẽ báo order-service (xem OrderStatusNotifier)
+     * và tạo thông báo cho khách (xem CustomerNotifier).
+     */
     @Transactional
     public Shipment updateStatus(UUID id, ShipmentStatus next, String location, String description) {
         Shipment current = shipments.findByIdForUpdate(id).orElseThrow(ShipmentService::notFound);
@@ -78,7 +81,8 @@ public class ShipmentService {
         }
         shipments.updateStatus(id, next);
         shipments.insertEvent(id, next, location, description);
-        events.publishEvent(new ShipmentStatusChanged(id, current.orderId(), next));
+        events.publishEvent(new ShipmentStatusChanged(id, current.orderId(), next,
+                current.customerId(), current.trackingCode(), description));
         return shipments.findById(id).orElseThrow(ShipmentService::notFound);
     }
 
