@@ -4,6 +4,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -20,6 +21,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -27,7 +29,19 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 @EnableConfigurationProperties(ServiceProperties.class)
 public class SecurityConfig {
-    @Bean SecurityFilterChain api(HttpSecurity http, JwtAuthenticationConverter converter) throws Exception {
+    /**
+     * /internal/** dành cho order/payment/shipping-service gửi thông báo tự động theo sự kiện:
+     * xác thực bằng X-Internal-Service-Token (cùng giá trị ORDER_SERVICE_TOKEN), không dùng JWT.
+     */
+    @Bean @Order(1) SecurityFilterChain internalApi(HttpSecurity http, ServiceProperties p) throws Exception {
+        return http.securityMatcher("/internal/**").csrf(c -> c.disable()).cors(c -> c.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .httpBasic(b -> b.disable()).formLogin(f -> f.disable())
+                .authorizeHttpRequests(a -> a.anyRequest().hasAuthority(InternalTokenFilter.AUTHORITY))
+                .addFilterBefore(new InternalTokenFilter(p.internalServiceToken()), AnonymousAuthenticationFilter.class)
+                .build();
+    }
+    @Bean @Order(2) SecurityFilterChain api(HttpSecurity http, JwtAuthenticationConverter converter) throws Exception {
         return http.csrf(c -> c.disable()).cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health", "/api/notifications/track/**").permitAll()

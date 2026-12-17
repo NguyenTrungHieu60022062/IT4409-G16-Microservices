@@ -12,6 +12,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,11 +39,13 @@ class VnpayServiceDbTest {
     private final JdbcTemplate jdbc = new JdbcTemplate(EmbeddedDb.dataSource());
     private final PaymentRepository repo = new PaymentRepository(jdbc);
     private final PaymentService payments = new PaymentService(repo);
+    /** Sự kiện PaymentResult đã phát (CustomerNotifier xử lý sau commit). */
+    private final List<Object> published = new ArrayList<>();
     private final VnpayService vnpay = new VnpayService(repo,
             new VnpayProperties("G16TEST1", SECRET, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
                     "/payments/vnpay-return", "http://localhost:5173/payments/vnpay-return", 15),
             List.of("http://localhost:5173", ORIGIN),
-            Clock.fixed(Instant.parse("2026-12-17T09:30:00Z"), VnpayService.VN));
+            Clock.fixed(Instant.parse("2026-12-17T09:30:00Z"), VnpayService.VN), published::add);
     private final UUID customer = UUID.randomUUID();
 
     private Payment pending(PaymentMethod method) {
@@ -110,6 +113,13 @@ class VnpayServiceDbTest {
         VnpayService.CallbackResult again = vnpay.handleCallback(result, "return");
         assertEquals("02", again.rspCode());
         assertTrue(again.paid());
+
+        // Chỉ một thông báo "thanh toán thành công" dù VNPay báo về hai lần.
+        assertEquals(1, published.size());
+        PaymentResult event = (PaymentResult) published.get(0);
+        assertTrue(event.success());
+        assertEquals("payment:" + p.id() + ":SUCCESS", event.eventKey());
+        assertEquals(customer, event.customerId());
     }
 
     @Test
@@ -118,6 +128,10 @@ class VnpayServiceDbTest {
         Map<String, String> sent = query(vnpay.createPaymentUrl(customer, p.id(), null, null));
         VnpayService.CallbackResult r = vnpay.handleCallback(callback(sent, "24", null), "return");
         assertEquals("00", r.rspCode());
+        PaymentResult failed = (PaymentResult) published.get(published.size() - 1);
+        assertFalse(failed.success());
+        assertEquals("payment:" + p.id() + ":VNPAY_FAILED:" + sent.get("vnp_TxnRef"), failed.eventKey());
+        assertEquals("Khách hàng đã hủy giao dịch", failed.detail());
         assertFalse(r.paid());
         assertEquals("PENDING", r.payment().status());
         assertEquals("Khách hàng đã hủy giao dịch", r.responseMessage());

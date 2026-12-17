@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import vn.it4409.g16.notification.model.DeliverySummary;
+import vn.it4409.g16.notification.model.EventNotification;
 import vn.it4409.g16.notification.model.NewNotification;
 import vn.it4409.g16.notification.model.NotificationItem;
 import vn.it4409.g16.notification.repository.NotificationRepository;
@@ -47,6 +48,21 @@ public class NotificationService {
             notifications.insertRecipient(id, userId);
         }
         return id;
+    }
+
+    /**
+     * Thông báo tự động do service khác gửi khi có sự kiện (đơn hàng, thanh toán, giao hàng).
+     * Cùng eventKey gửi lại nhiều lần chỉ tạo một thông báo. Trả true nếu đã tạo mới.
+     */
+    @Transactional
+    public boolean createFromEvent(EventNotification event) {
+        UUID id = UUID.randomUUID();
+        if (!notifications.insertEventNotification(id, event.eventKey().trim(), event.title().trim(),
+                event.content().trim(), event.type())) {
+            return false;
+        }
+        notifications.insertDeliveredRecipient(id, event.userId());
+        return true;
     }
 
     @Transactional(readOnly = true)

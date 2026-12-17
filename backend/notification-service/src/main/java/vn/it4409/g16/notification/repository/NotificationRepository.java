@@ -39,6 +39,20 @@ public class NotificationRepository {
                 id, title, content, type.name(), createdBy);
     }
 
+    /**
+     * Thông báo tự động theo sự kiện. Trả false nếu event_key đã có (sự kiện được gửi lại) và không chèn gì.
+     */
+    public boolean insertEventNotification(UUID id, String eventKey, String title, String content, NotificationType type) {
+        return db.update("INSERT INTO notifications(id,title,content,type,event_key) VALUES (?,?,?,?,?) "
+                + "ON CONFLICT (event_key) DO NOTHING", id, title, content, type.name(), eventKey) == 1;
+    }
+
+    /** Người nhận của thông báo trong ứng dụng: lưu vào hộp thư là đã gửi xong (SENT). */
+    public void insertDeliveredRecipient(UUID notificationId, UUID userId) {
+        db.update("INSERT INTO notification_recipients(notification_id,user_id,delivery_status,sent_at) "
+                + "VALUES (?,?,'SENT',NOW())", notificationId, userId);
+    }
+
     public void insertRecipient(UUID notificationId, UUID userId) {
         db.update("INSERT INTO notification_recipients(notification_id,user_id) VALUES (?,?)", notificationId, userId);
     }
