@@ -131,6 +131,8 @@ class CategoryServiceIntegrationTest {
 
     @Test
     void shouldReturnOnlyActiveCategoriesWithPagination() {
+        long seeded = categoryService.getActiveCategories(0, 1).total();
+
         categoryService.createCategory(
                 new CategoryRequest("Electronics", null)
         );
@@ -144,6 +146,6 @@ class CategoryServiceIntegrationTest {
         assertThat(page.items()).hasSize(1);
         assertThat(page.page()).isZero();
         assertThat(page.size()).isEqualTo(1);
-        assertThat(page.total()).isEqualTo(2);
+        assertThat(page.total()).isEqualTo(seeded + 2);
     }
 }

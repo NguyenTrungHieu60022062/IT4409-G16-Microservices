@@ -161,7 +161,7 @@ class ProductServiceIntegrationTest {
         assertEquals("PRODUCT_NOT_FOUND", exception.code());
 
         var result = productService.getProducts(
-                null, null, null, null, 0, 20, null, null
+                null, category.getId(), null, null, 0, 20, null, null
         );
 
         assertEquals(0, result.total());
