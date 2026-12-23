@@ -31,7 +31,7 @@ Frontend ── GET /api/payments/vnpay/return?vnp_... ─▶ Payment Service (k
 
 IPN là nguồn chính để ghi nhận tiền. Khi chạy ở `localhost`, VNPay không gọi vào máy được nên **return URL (đã kiểm chữ ký) cũng ghi nhận kết quả** theo cùng logic. Cả hai đường đều idempotent: gọi cả hai không ghi trùng.
 
-Sau khi giao dịch `SUCCESS`, admin xác nhận đơn như bình thường (order-service chỉ cho xác nhận đơn trả trước khi giao dịch đã `SUCCESS`).
+Sau khi giao dịch `SUCCESS`, Payment Service báo sang Order Service và đơn **tự chuyển sang `CONFIRMED`**, admin không cần bấm xác nhận (xem mục "Đồng bộ từ thanh toán" trong `backend/README-order.md`).
 
 ## Cài đặt
 

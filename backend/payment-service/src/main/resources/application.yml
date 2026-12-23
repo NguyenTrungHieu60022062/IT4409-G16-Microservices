@@ -1,5 +1,8 @@
 spring:
   application.name: payment-service
+  http.client:
+    connect-timeout: 2s
+    read-timeout: 5s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/payment}
     username: ${DB_USER:payment}
@@ -22,6 +25,8 @@ payment:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
   # Token nội bộ order-service gửi qua header X-Internal-Service-Token (cùng giá trị ORDER_SERVICE_TOKEN)
   internal-service-token: ${ORDER_SERVICE_TOKEN:}
+  # Báo order-service khi giao dịch SUCCESS để đơn trả trước tự xác nhận. Bỏ trống = không báo.
+  order-service-url: ${ORDER_SERVICE_URL:http://localhost:8088}
   # VNPay Sandbox: đăng ký tài khoản test tại https://sandbox.vnpayment.vn/devreg/ để nhận TMN code và hash secret
   vnpay:
     tmn-code: ${VNPAY_TMN_CODE:}

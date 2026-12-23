@@ -57,6 +57,20 @@ class InternalOrderControllerTest {
     }
 
     @Test
+    void forwardsPaymentStatusOnlyWithValidToken() throws Exception {
+        mvc.perform(post("/internal/orders/" + orderId + "/payment-status")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SUCCESS\"}"))
+                .andExpect(status().isUnauthorized());
+        verify(orderService, never()).syncPaymentStatus(ArgumentMatchers.any(), ArgumentMatchers.any());
+
+        mvc.perform(post("/internal/orders/" + orderId + "/payment-status")
+                        .header("X-Internal-Service-Token", "test-internal-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SUCCESS\"}"))
+                .andExpect(status().isOk());
+        verify(orderService).syncPaymentStatus(orderId, "SUCCESS");
+    }
+
+    @Test
     void rejectsBlankStatus() throws Exception {
         mvc.perform(post("/internal/orders/" + orderId + "/shipment-status")
                         .header("X-Internal-Service-Token", "test-internal-token")

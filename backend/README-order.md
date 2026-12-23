@@ -8,7 +8,7 @@ Spring Boot 3 / Java 21 / PostgreSQL / Flyway, xác thực JWT RS256 qua JWKS c�
 2. Gọi `POST /internal/inventory/reservations` của Product Service (header `X-Internal-Service-Token` = `ORDER_SERVICE_TOKEN`) để **giữ hàng**. Nếu không đủ hàng thì **không lưu đơn** (409).
 3. Lưu đơn `PENDING`. Hàng được giữ đến `reservationExpiresAt` (TTL do Product Service quy định, mặc định 15 phút – `RESERVATION_TTL_MINUTES`).
 4. Tạo giao dịch `PENDING` ở Payment Service theo `paymentMethod` của đơn (mặc định `COD`). Nếu Payment Service lỗi, đơn vẫn được tạo và giao dịch sẽ được tạo lại khi xác nhận.
-5. Admin xác nhận -> bắt buộc có giao dịch; đơn trả trước (`E_WALLET`, `BANK_CARD`, `BANK_TRANSFER`) phải ở `SUCCESS`, nếu chưa thì trả 409 `PAYMENT_NOT_COMPLETED` -> `confirm` reservation (trừ kho thật) -> tạo vận đơn ở Shipping Service -> `CONFIRMED`. Lỗi Shipping Service không chặn xác nhận.
+5. Xác nhận (đơn trả trước: tự động khi thanh toán thành công; đơn COD: admin bấm) -> bắt buộc có giao dịch; đơn trả trước (`E_WALLET`, `BANK_CARD`, `BANK_TRANSFER`) phải ở `SUCCESS`, nếu chưa thì trả 409 `PAYMENT_NOT_COMPLETED` -> `confirm` reservation (trừ kho thật) -> tạo vận đơn ở Shipping Service -> `CONFIRMED`. Lỗi Shipping Service không chặn xác nhận.
 6. `SHIPPING` bắt buộc đã có vận đơn (chưa có thì tạo lại, lỗi thì 503/502). `COMPLETED` với đơn COD -> ghi nhận giao dịch `SUCCESS` (đã thu tiền).
 7. Hủy -> `release` hàng; quá hạn -> job quét mỗi phút chuyển `EXPIRED` và nhả hàng. Cả hai đều hủy giao dịch (`PENDING` -> `FAILED`; nếu đã thu tiền thì tạo yêu cầu hoàn tiền `PENDING` để admin xử lý).
 
@@ -66,7 +66,15 @@ Order Service gọi API nội bộ của hai service (header `X-Internal-Service
 - `POST /internal/payments` — lấy hoặc tạo giao dịch của đơn; `POST /internal/payments/orders/{orderId}/complete` — ghi nhận đã thu tiền; `POST /internal/payments/orders/{orderId}/cancel` — hủy giao dịch / tạo yêu cầu hoàn tiền.
 - `POST /internal/shipments` — lấy hoặc tạo vận đơn (đơn vị vận chuyển lấy từ `ORDER_SHIPPING_CARRIER`, mặc định `G16-Mart Express`); `GET /internal/shipments/orders/{orderId}` — đọc vận đơn (job đối soát).
 
-Với đơn trả trước, admin đánh dấu giao dịch `SUCCESS` ở trang Thanh toán rồi mới xác nhận đơn (trong thời gian giữ hàng).
+## Đồng bộ từ thanh toán
+
+Khi giao dịch chuyển `SUCCESS` (VNPay báo về hoặc admin đánh dấu ở trang Thanh toán), Payment Service gọi (sau khi commit) `POST /internal/orders/{orderId}/payment-status` của Order Service, body `{"status":"SUCCESS"}`, cùng header `X-Internal-Service-Token`:
+
+- Đơn trả trước đang `PENDING` -> Order Service đọc lại giao dịch, trừ kho, tạo vận đơn và chuyển đơn sang `CONFIRMED`, không cần admin bấm.
+- Đơn COD, trạng thái khác hoặc đơn không còn `PENDING`: bỏ qua. Gọi lại nhiều lần là an toàn.
+- Nếu hàng đã hết hạn giữ đúng lúc đó: đơn chuyển `EXPIRED` và tạo yêu cầu hoàn tiền.
+
+Lần báo bị lỗi chỉ ghi log ở Payment Service. `PaymentSyncJob` trong Order Service định kỳ (`ORDER_PAYMENT_SYNC_MS`, mặc định 1 phút) đọc `GET /internal/payments/orders/{orderId}` cho các đơn trả trước còn trong hạn giữ hàng và xác nhận đơn đã trả tiền.
 
 ## Đồng bộ từ vận đơn
 

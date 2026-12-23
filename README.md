@@ -54,7 +54,7 @@ Hệ thống sử dụng JWT để xác thực, RBAC để phân quyền và Int
 1. Khách hàng thêm sản phẩm vào giỏ hàng.
 2. Order Service tiếp nhận yêu cầu và kiểm tra tồn kho thông qua Product Service.
 3. Hệ thống giữ hàng và tạo giao dịch thanh toán.
-4. Sau khi đơn hàng được xác nhận, Shipping Service tạo vận đơn.
+4. Đơn trả trước tự động được xác nhận khi thanh toán thành công; đơn COD do quản trị viên xác nhận. Sau khi đơn hàng được xác nhận, Shipping Service tạo vận đơn.
 5. Trạng thái vận chuyển được đồng bộ về Order Service.
 6. Khi giao hàng thành công, đơn hàng tự động chuyển sang `COMPLETED`.
 
@@ -144,7 +144,6 @@ Các bài kiểm thử sử dụng MockWebServer và PostgreSQL embedded tùy th
 - `frontend/README.md`: Hướng dẫn Frontend.
 
 **Hướng phát triển:**
-- Tự động xử lý đơn hàng khi thanh toán thành công.
 - Hoàn thiện xử lý đơn giao thất bại và hoàn hàng.
 - Tích hợp gửi thông báo tự động giữa các service.
 - Bổ sung Rate Limiting và xác thực JWT tại Gateway.

@@ -30,7 +30,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /**
  * Xác thực JWT RS256 qua JWKS của Auth Service (giống payment/shipping/cart).
  * /api/admin/** yêu cầu role ADMIN; còn lại chỉ cần đăng nhập.
- * /internal/** dành cho service khác (shipping-service), xác thực bằng X-Internal-Service-Token.
+ * /internal/** dành cho service khác (shipping-service, payment-service), xác thực bằng X-Internal-Service-Token.
  */
 @Configuration
 @EnableConfigurationProperties(OrderProperties.class)

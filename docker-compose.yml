@@ -183,6 +183,8 @@ services:
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_RETURN_URL: ${AUTH_FRONTEND_URL:-http://localhost:5173}/payments/vnpay-return
+      # Báo đơn đã thanh toán để đơn trả trước tự xác nhận
+      ORDER_SERVICE_URL: http://order-service:8088
       # Thông báo tự động khi thanh toán thành công / thất bại
       NOTIFICATION_SERVICE_URL: http://notification-service:8083
     depends_on:
