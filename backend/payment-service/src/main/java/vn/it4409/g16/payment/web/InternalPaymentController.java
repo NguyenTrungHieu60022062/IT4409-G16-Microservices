@@ -13,7 +13,7 @@ import vn.it4409.g16.payment.web.PaymentController.CreateRequest;
 
 /**
  * API nội bộ cho order-service (header X-Internal-Service-Token, xem SecurityConfig).
- * Mọi thao tác theo orderId và idempotent: order-service có thể gọi lại an toàn khi retry.
+ * Mọi thao tác theo orderId và không tạo trùng: order-service có thể gọi lại an toàn khi retry.
  */
 @RestController
 @RequestMapping("/internal/payments")

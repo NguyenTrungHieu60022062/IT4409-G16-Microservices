@@ -17,7 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Xác thực lời gọi service-to-service bằng header X-Internal-Service-Token (so sánh thời gian hằng).
+ * Xác thực lời gọi service-to-service bằng header X-Internal-Service-Token (thời gian so sánh luôn như nhau để không lộ token).
  * Token trống trong cấu hình = khoá toàn bộ /internal/**.
  */
 public class InternalTokenFilter extends OncePerRequestFilter {

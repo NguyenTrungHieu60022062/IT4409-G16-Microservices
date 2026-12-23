@@ -72,7 +72,7 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
             Miễn phí vận chuyển cho đơn từ 500.000₫ · Đổi trả trong 30 ngày
           </span>
           <span className="links">
-            {/* Tài khoản, tra cứu vận đơn, đăng nhập/đăng ký đã có ở header và thanh điều hướng; chỉ giữ Đăng xuất */}
+            {/* Tài khoản, tra cứu đơn giao hàng, đăng nhập/đăng ký đã có ở header và thanh điều hướng; chỉ giữ Đăng xuất */}
             {currentUser && (
               <button type="button" className="utility-logout" onClick={handleQuickLogout}>
                 Đăng xuất
@@ -179,7 +179,7 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
                 <NavLink to="/cart">Giỏ hàng</NavLink>
                 <NavLink to="/orders">Đơn hàng</NavLink>
                 <NavLink to="/payments">Thanh toán</NavLink>
-                <NavLink to="/shipping">Tra cứu vận đơn</NavLink>
+                <NavLink to="/shipping">Tra cứu đơn giao hàng</NavLink>
                 <NavLink to="/notifications">Thông báo</NavLink>
               </>
             )}
@@ -209,7 +209,7 @@ export default function G16MartShell({ children, currentAccountPage = false }) {
             <Link to="/cart" onClick={() => setDrawerOpen(false)}>Giỏ hàng</Link>
             <Link to="/orders" onClick={() => setDrawerOpen(false)}>Đơn hàng</Link>
             <Link to="/payments" onClick={() => setDrawerOpen(false)}>Thanh toán</Link>
-            <Link to="/shipping" onClick={() => setDrawerOpen(false)}>Tra cứu vận đơn</Link>
+            <Link to="/shipping" onClick={() => setDrawerOpen(false)}>Tra cứu đơn giao hàng</Link>
             <Link to="/notifications" onClick={() => setDrawerOpen(false)}>Thông báo</Link>
             <Link to="/account" onClick={() => setDrawerOpen(false)}>Tài khoản ({currentUser.role})</Link>
             <button type="button" className="drawer-logout" onClick={handleQuickLogout}>

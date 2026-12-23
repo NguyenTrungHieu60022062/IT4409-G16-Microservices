@@ -70,7 +70,7 @@ export default function CartService() {
             {items.map((it) => <div className="cart-row" key={it.id}>
               <div className="pic" style={{ background: thumbColor(it.name) }} aria-hidden="true">{(it.name || "?").trim()[0].toUpperCase()}</div>
               <div className="info">
-                {it.available ? <><div className="name">{it.name}</div><div className="variant">SKU {it.sku} · {money(it.unitPrice)}</div></> : <div className="name"><em>Sản phẩm không còn được bán</em></div>}
+                {it.available ? <><div className="name">{it.name}</div><div className="variant">Mã sản phẩm {it.sku} · {money(it.unitPrice)}</div></> : <div className="name"><em>Sản phẩm không còn được bán</em></div>}
                 {it.available && it.exceedsStock && <small className="orange">Chỉ còn {it.availableQuantity} sản phẩm</small>}
                 {it.available && !it.inStock && <small className="red">Hết hàng</small>}
               </div>

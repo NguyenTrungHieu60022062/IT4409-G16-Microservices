@@ -29,7 +29,7 @@ Frontend ── GET /api/payments/vnpay/return?vnp_... ─▶ Payment Service (k
    Hợp lệ thì trả `00`. Nếu `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00` thì giao dịch sang `SUCCESS`, `providerReference = VNPAY-<vnp_TransactionNo>`. Nếu khách hủy hoặc thanh toán lỗi (vd. mã `24`, `51`), giao dịch **giữ `PENDING`** và ghi lịch sử để khách thanh toán lại.
 4. **Return URL.** Trang `/payments/vnpay-return` gửi nguyên query string cho backend kiểm chữ ký rồi mới hiển thị kết quả. Không tin dữ liệu trên URL nếu chưa kiểm chữ ký.
 
-IPN là nguồn chính để ghi nhận tiền. Khi chạy ở `localhost`, VNPay không gọi vào máy được nên **return URL (đã kiểm chữ ký) cũng ghi nhận kết quả** theo cùng logic. Cả hai đường đều idempotent: gọi cả hai không ghi trùng.
+IPN là nguồn chính để ghi nhận tiền. Khi chạy ở `localhost`, VNPay không gọi vào máy được nên **return URL (đã kiểm chữ ký) cũng ghi nhận kết quả** theo cùng logic. Gọi cả hai đường cũng không ghi trùng.
 
 Sau khi giao dịch `SUCCESS`, Payment Service báo sang Order Service và đơn **tự chuyển sang `CONFIRMED`**, admin không cần bấm xác nhận (xem mục "Đồng bộ từ thanh toán" trong `backend/README-order.md`).
 

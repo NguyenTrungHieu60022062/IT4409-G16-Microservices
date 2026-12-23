@@ -551,7 +551,7 @@ export default function Order() {
               {detail.trackingCode && (
                 <>
                   <br />
-                  Mã vận đơn: <strong>{detail.trackingCode}</strong> (tra cứu ở trang Vận chuyển)
+                  Mã giao hàng: <strong>{detail.trackingCode}</strong> (tra cứu ở trang Vận chuyển)
                 </>
               )}
               {detail.cancelReason && (
@@ -567,7 +567,7 @@ export default function Order() {
                 <thead>
                   <tr>
                     <th>Sản phẩm</th>
-                    <th>SKU</th>
+                    <th>Mã sản phẩm</th>
                     <th>Đơn giá</th>
                     <th>SL</th>
                     <th>Thành tiền</th>

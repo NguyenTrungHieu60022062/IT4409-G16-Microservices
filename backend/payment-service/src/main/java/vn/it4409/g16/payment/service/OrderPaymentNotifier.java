@@ -10,10 +10,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import vn.it4409.g16.payment.client.OrderClient;
 
 /**
- * Sau khi giao dịch SUCCESS đã commit, báo sang order-service để đơn trả trước tự chuyển CONFIRMED.
+ * Sau khi giao dịch SUCCESS đã commit, báo sang order-service để đơn thanh toán trước tự chuyển CONFIRMED.
  * Phải chạy sau commit vì order-service đọc lại giao dịch trước khi xác nhận.
  * Đơn đã hủy/hết hạn và đã tạo yêu cầu hoàn tiền thì không cần báo.
- * Lỗi chỉ ghi log: order-service có job đối soát định kỳ nên đơn sẽ được xác nhận ở lần quét sau.
+ * Lỗi chỉ ghi log: order-service có tác vụ kiểm tra lại chạy định kỳ nên đơn sẽ được xác nhận ở lần quét sau.
  */
 @Component
 public class OrderPaymentNotifier {

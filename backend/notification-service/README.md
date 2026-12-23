@@ -57,11 +57,11 @@ Lỗi gọi notification-service chỉ ghi log, không làm hỏng nghiệp vụ
 | order-service | Đơn CANCELLED / EXPIRED | `ORDER_UPDATE` | Đơn hàng đã bị hủy / hết hạn |
 | payment-service | Thanh toán thành công (VNPay, admin) | `PAYMENT_SUCCESS` | Thanh toán thành công |
 | payment-service | VNPay thất bại/hủy, admin đánh dấu FAILED | `PAYMENT_FAILED` | Thanh toán chưa thành công |
-| shipping-service | Vận đơn OUT_FOR_DELIVERY | `SHIPPING_UPDATE` | Đơn hàng sắp được giao |
-| shipping-service | Vận đơn DELIVERY_FAILED / RETURNED | `SHIPPING_UPDATE` | Giao hàng không thành công / bị hoàn trả |
+| shipping-service | Đơn giao hàng OUT_FOR_DELIVERY | `SHIPPING_UPDATE` | Đơn hàng sắp được giao |
+| shipping-service | Đơn giao hàng DELIVERY_FAILED / RETURNED | `SHIPPING_UPDATE` | Giao hàng không thành công / bị hoàn trả |
 
 Mỗi yêu cầu có `eventKey` (vd. `order:{id}:CONFIRMED`, `payment:{id}:SUCCESS`), cột `event_key` là UNIQUE,
-nên gửi lại cùng sự kiện (job đối soát, VNPay gọi cả IPN lẫn return) không tạo thông báo trùng.
+nên gửi lại cùng sự kiện (tác vụ kiểm tra lại, VNPay gọi cả IPN lẫn return) không tạo thông báo trùng.
 Thông báo tự động được lưu với `delivery_status = SENT` vì nằm ngay trong hộp thư của khách.
 
 Cấu hình: notification-service nhận `ORDER_SERVICE_TOKEN`; order/payment/shipping-service cần

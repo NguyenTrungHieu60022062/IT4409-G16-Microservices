@@ -45,7 +45,7 @@ public class CartClient {
             return cart.items();
         } catch (ResourceAccessException e) {
             throw ApiException.of(HttpStatus.SERVICE_UNAVAILABLE,
-                    "CART_SERVICE_UNAVAILABLE", "Cart Service hiện không khả dụng.");
+                    "CART_SERVICE_UNAVAILABLE", "Cart Service tạm thời không hoạt động. Vui lòng thử lại sau.");
         } catch (RestClientException e) {
             throw ApiException.of(HttpStatus.BAD_GATEWAY,
                     "CART_SERVICE_ERROR", "Không đọc được giỏ hàng.");

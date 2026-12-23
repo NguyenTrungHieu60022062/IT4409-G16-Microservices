@@ -299,7 +299,7 @@ class OrderPaymentShippingFlowTest {
         assertEquals(OrderStatus.EXPIRED, onlyEvent().status());
     }
 
-    // ------------------------------------------------------------------ đồng bộ từ vận đơn
+    // ------------------------------------------------------------------ đồng bộ từ đơn giao hàng
 
     @Test
     void deliveredShipmentCompletesShippingCodOrderAndCollectsPayment() {

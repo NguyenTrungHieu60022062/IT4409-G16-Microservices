@@ -7,7 +7,7 @@ import java.util.UUID;
 /**
  * Một dòng trong giỏ, đã gắn thông tin sản phẩm từ Product Service.
  *
- * <p>{@code available = false}: sản phẩm không còn bán (đã lưu trữ/xoá) -> name, sku, giá, lineTotal là null
+ * <p>{@code available = false}: sản phẩm không còn bán (đã ngừng bán/xoá) -> name, sku, giá, lineTotal là null
  * và dòng này không được tính vào subtotal. {@code exceedsStock = true}: còn bán nhưng số lượng trong giỏ
  * lớn hơn số hàng còn.
  */

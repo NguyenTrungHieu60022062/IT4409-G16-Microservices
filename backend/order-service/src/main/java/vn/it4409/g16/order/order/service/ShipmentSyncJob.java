@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
 import vn.it4409.g16.order.order.client.ShippingClient;
 
 /**
- * Đối soát dự phòng: Shipping Service báo trạng thái vận đơn ngay khi đổi, nhưng nếu lần báo đó
- * lỗi (order-service đang tắt, mạng chập chờn...) thì job này đọc lại vận đơn của các đơn
+ * Kiểm tra lại để dự phòng: Shipping Service báo trạng thái đơn giao hàng ngay khi đổi, nhưng nếu lần báo đó
+ * lỗi (order-service đang tắt, mạng chập chờn...) thì job này đọc lại đơn giao hàng của các đơn
  * CONFIRMED/SHIPPING và đồng bộ, để đơn không kẹt ở SHIPPING khi hàng đã giao.
  */
 @Component
@@ -53,11 +53,11 @@ public class ShipmentSyncJob {
             }
         }
         if (synced > 0) {
-            log.info("Đã đồng bộ trạng thái vận đơn cho {} đơn", synced);
+            log.info("Đã đồng bộ trạng thái đơn giao hàng cho {} đơn", synced);
         }
     }
 
-    /** Trả true nếu đã gửi trạng thái vận đơn vào đơn (không nhất thiết đơn đổi trạng thái). */
+    /** Trả true nếu đã gửi trạng thái đơn giao hàng vào đơn (không nhất thiết đơn đổi trạng thái). */
     boolean syncOne(UUID orderId) {
         try {
             return shipping.findShipment(orderId)
@@ -69,7 +69,7 @@ public class ShipmentSyncJob {
                     .orElse(false);
         } catch (RuntimeException e) {
             // Lỗi tạm thời -> thử lại ở lần quét sau
-            log.warn("Không đồng bộ được vận đơn của đơn {}: {}", orderId, e.getMessage());
+            log.warn("Không đồng bộ được đơn giao hàng của đơn {}: {}", orderId, e.getMessage());
             return false;
         }
     }

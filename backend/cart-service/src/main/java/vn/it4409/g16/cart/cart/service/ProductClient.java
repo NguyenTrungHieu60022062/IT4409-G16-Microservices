@@ -65,7 +65,7 @@ public class ProductClient {
             throw ApiException.of(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "PRODUCT_SERVICE_UNAVAILABLE",
-                    "Product Service hiện không khả dụng."
+                    "Product Service tạm thời không hoạt động. Vui lòng thử lại sau."
             );
 
         } catch (RestClientException e) {
@@ -116,7 +116,7 @@ public class ProductClient {
             throw ApiException.of(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "PRODUCT_SERVICE_UNAVAILABLE",
-                    "Product Service hiện không khả dụng."
+                    "Product Service tạm thời không hoạt động. Vui lòng thử lại sau."
             );
 
         } catch (RestClientException e) {
