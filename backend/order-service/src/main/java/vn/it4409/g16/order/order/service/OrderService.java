@@ -365,17 +365,21 @@ public class OrderService {
     /**
      * Payment Service báo trạng thái giao dịch (hoặc job đối soát đọc được): SUCCESS -> đơn trả trước
      * đang PENDING tự chuyển CONFIRMED. confirmLocked đọc lại giao dịch từ Payment Service nên không
-     * tin riêng lời báo. COD, trạng thái khác hoặc đơn không còn PENDING thì bỏ qua, nên gọi lại
-     * nhiều lần là an toàn.
+     * tin riêng lời báo. Đơn đã CANCELLED/EXPIRED -> gọi hủy giao dịch để Payment Service tạo yêu cầu hoàn
+     * tiền (trường hợp lần hủy trước bị lỗi). COD, trạng thái khác thì bỏ qua; gọi lại nhiều lần là an toàn.
      * noRollbackFor: giống updateStatus, đơn hết hạn giữ hàng vẫn phải được lưu EXPIRED.
      */
     @Transactional(noRollbackFor = ApiException.class)
     public OrderResponse syncPaymentStatus(UUID orderId, String paymentStatus) {
         CustomerOrder order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::notFound);
         OrderStatus before = order.getStatus();
-        if (paymentStatus != null && "SUCCESS".equalsIgnoreCase(paymentStatus.trim())
-                && before == OrderStatus.PENDING
-                && order.getPaymentMethod() != PaymentMethod.COD) {
+        if (paymentStatus == null || !"SUCCESS".equalsIgnoreCase(paymentStatus.trim())
+                || order.getPaymentMethod() == PaymentMethod.COD) {
+            return OrderResponse.from(order);
+        }
+        if (before == OrderStatus.CANCELLED || before == OrderStatus.EXPIRED) {
+            payments.cancelPayment(orderId, "Khách thanh toán khi đơn đã hủy hoặc hết hạn");
+        } else if (before == OrderStatus.PENDING) {
             try {
                 confirmLocked(order, null, "Tự động xác nhận: đơn đã được thanh toán");
             } finally {

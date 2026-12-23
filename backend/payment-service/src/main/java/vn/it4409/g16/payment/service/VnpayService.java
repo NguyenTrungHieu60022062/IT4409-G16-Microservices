@@ -126,14 +126,23 @@ public class VnpayService {
 
     // ------------------------------------------------------------------ bước 3, 4: VNPay báo kết quả
 
-    /** Kết quả xử lý một lần VNPay báo về; rspCode/message theo đúng định dạng phản hồi IPN của VNPay. */
+    /**
+     * Kết quả xử lý một lần VNPay báo về; rspCode/message theo đúng định dạng phản hồi IPN của VNPay.
+     * refunding: đã nhận tiền nhưng đơn đã đóng nên có yêu cầu hoàn tiền.
+     */
     public record CallbackResult(String rspCode, String message, boolean paid, String responseCode,
-                                 String responseMessage, Payment payment) {
+                                 String responseMessage, Payment payment, boolean refunding) {
+        public CallbackResult(String rspCode, String message, boolean paid, String responseCode,
+                              String responseMessage, Payment payment) {
+            this(rspCode, message, paid, responseCode, responseMessage, payment, false);
+        }
     }
 
     /**
      * Kiểm chữ ký, tìm giao dịch theo vnp_TxnRef, so số tiền, rồi ghi nhận kết quả nếu giao dịch còn PENDING.
      * Thành công -> SUCCESS. Thất bại/hủy -> giữ PENDING (ghi lịch sử) để khách thanh toán lại.
+     * Giao dịch đã FAILED (đơn hủy/hết hạn trong lúc khách đang ở trang VNPay) mà VNPay báo thành công thì
+     * tiền đã thật sự bị trừ: vẫn ghi SUCCESS, và nếu đơn đã đóng thì tạo luôn yêu cầu hoàn toàn bộ.
      */
     @Transactional
     public CallbackResult handleCallback(Map<String, String> params, String source) {
@@ -150,26 +159,33 @@ public class VnpayService {
         if (!String.valueOf(toVnpAmount(p.amount())).equals(params.get("vnp_Amount"))) {
             return new CallbackResult("04", "Invalid amount", false, responseCode, "Số tiền không khớp", p);
         }
-        if (!p.hasStatus(PaymentStatus.PENDING)) {
-            return new CallbackResult("02", "Order already confirmed", p.paidAt() != null, responseCode,
-                    responseMessage, p);
-        }
-
         boolean success = "00".equals(responseCode) && "00".equals(params.get("vnp_TransactionStatus"));
+        boolean late = success && p.hasStatus(PaymentStatus.FAILED);
+        if (!p.hasStatus(PaymentStatus.PENDING) && !late) {
+            boolean paid = p.paidAt() != null;
+            return new CallbackResult("02", "Order already confirmed", paid, responseCode, responseMessage, p,
+                    paid && payments.isOrderClosed(p.id()));
+        }
+        boolean refunding = late && payments.isOrderClosed(p.id());
         String detail = "VNPay " + source + ": " + responseMessage + " (mã " + responseCode
                 + ", ngân hàng " + params.getOrDefault("vnp_BankCode", "?")
                 + ", số GD VNPay " + params.getOrDefault("vnp_TransactionNo", "?") + ")";
         if (success) {
             payments.markPaid(p.id(), "VNPAY-" + params.getOrDefault("vnp_TransactionNo", txnRef));
-            payments.insertEvent(p.id(), PaymentStatus.PENDING, PaymentStatus.SUCCESS, detail);
+            payments.insertEvent(p.id(), PaymentStatus.valueOf(p.status()), PaymentStatus.SUCCESS, detail);
+            if (refunding) {
+                payments.insertRefund(UUID.randomUUID(), p.id(), PaymentService.newCode("RF-"), p.amount(),
+                        "Khách thanh toán khi đơn đã hủy hoặc hết hạn");
+            }
         } else {
             payments.insertEvent(p.id(), PaymentStatus.PENDING, PaymentStatus.PENDING, detail);
         }
         Payment updated = payments.findById(p.id()).orElse(p);
         // IPN và trang return cùng báo một lần thanh toán: khoá theo vnp_TxnRef để chỉ có một thông báo.
         events.publishEvent(PaymentResult.of(updated, success, responseMessage,
-                "payment:" + p.id() + ":" + (success ? "SUCCESS" : "VNPAY_FAILED:" + txnRef)));
-        return new CallbackResult("00", "Confirm Success", success, responseCode, responseMessage, updated);
+                "payment:" + p.id() + ":" + (success ? "SUCCESS" : "VNPAY_FAILED:" + txnRef), refunding));
+        return new CallbackResult("00", "Confirm Success", success, responseCode, responseMessage, updated,
+                refunding);
     }
 
     // ------------------------------------------------------------------ helpers

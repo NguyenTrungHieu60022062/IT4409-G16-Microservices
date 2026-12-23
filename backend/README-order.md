@@ -71,7 +71,8 @@ Order Service gọi API nội bộ của hai service (header `X-Internal-Service
 Khi giao dịch chuyển `SUCCESS` (VNPay báo về hoặc admin đánh dấu ở trang Thanh toán), Payment Service gọi (sau khi commit) `POST /internal/orders/{orderId}/payment-status` của Order Service, body `{"status":"SUCCESS"}`, cùng header `X-Internal-Service-Token`:
 
 - Đơn trả trước đang `PENDING` -> Order Service đọc lại giao dịch, trừ kho, tạo vận đơn và chuyển đơn sang `CONFIRMED`, không cần admin bấm.
-- Đơn COD, trạng thái khác hoặc đơn không còn `PENDING`: bỏ qua. Gọi lại nhiều lần là an toàn.
+- Đơn đã `CANCELLED`/`EXPIRED` -> gọi hủy giao dịch để Payment Service tạo yêu cầu hoàn tiền.
+- Đơn COD hoặc trạng thái khác: bỏ qua. Gọi lại nhiều lần là an toàn.
 - Nếu hàng đã hết hạn giữ đúng lúc đó: đơn chuyển `EXPIRED` và tạo yêu cầu hoàn tiền.
 
 Lần báo bị lỗi chỉ ghi log ở Payment Service. `PaymentSyncJob` trong Order Service định kỳ (`ORDER_PAYMENT_SYNC_MS`, mặc định 1 phút) đọc `GET /internal/payments/orders/{orderId}` cho các đơn trả trước còn trong hạn giữ hàng và xác nhận đơn đã trả tiền.

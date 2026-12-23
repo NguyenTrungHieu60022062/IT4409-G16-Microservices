@@ -163,6 +163,7 @@ public class PaymentService {
     /**
      * Đơn bị hủy/hết hạn: giao dịch PENDING -> FAILED; đã thu tiền thì tạo yêu cầu hoàn phần còn lại
      * (PENDING) để admin xử lý. Gọi lại nhiều lần không tạo thêm hoàn tiền.
+     * Tiền VNPay về sau mốc này được VnpayService ghi nhận kèm yêu cầu hoàn tiền.
      */
     @Transactional
     public Payment cancelForOrder(UUID orderId, String reason) {
@@ -172,6 +173,7 @@ public class PaymentService {
         if (all.isEmpty()) {
             throw notFound();
         }
+        payments.markOrderClosed(orderId);
         for (Payment p : all) {
             if (p.hasStatus(PaymentStatus.PENDING)) {
                 payments.markFailed(p.id(), null);

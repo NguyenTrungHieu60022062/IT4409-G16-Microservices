@@ -23,7 +23,7 @@ class OrderPaymentNotifierTest {
 
     private PaymentResult result(boolean success) {
         return new PaymentResult("payment:1:X", UUID.randomUUID(), orderId, UUID.randomUUID(), "PAY-1",
-                new BigDecimal("1230000.00"), "BANK_CARD", success, null);
+                new BigDecimal("1230000.00"), "BANK_CARD", success, null, false);
     }
 
     @Test
@@ -37,9 +37,11 @@ class OrderPaymentNotifierTest {
     }
 
     @Test
-    void skipsFailedPaymentAndDisabledClient() {
+    void skipsFailedOrRefundingPaymentAndDisabledClient() {
         when(client.isEnabled()).thenReturn(true);
         notifier.onPaymentResult(result(false));
+        notifier.onPaymentResult(new PaymentResult("payment:1:X", UUID.randomUUID(), orderId, UUID.randomUUID(),
+                "PAY-1", new BigDecimal("1230000.00"), "BANK_CARD", true, null, true));
         when(client.isEnabled()).thenReturn(false);
         notifier.onPaymentResult(result(true));
 

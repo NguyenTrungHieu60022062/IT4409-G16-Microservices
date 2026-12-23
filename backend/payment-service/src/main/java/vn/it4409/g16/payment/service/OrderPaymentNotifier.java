@@ -12,6 +12,7 @@ import vn.it4409.g16.payment.client.OrderClient;
 /**
  * Sau khi giao dịch SUCCESS đã commit, báo sang order-service để đơn trả trước tự chuyển CONFIRMED.
  * Phải chạy sau commit vì order-service đọc lại giao dịch trước khi xác nhận.
+ * Đơn đã hủy/hết hạn và đã tạo yêu cầu hoàn tiền thì không cần báo.
  * Lỗi chỉ ghi log: order-service có job đối soát định kỳ nên đơn sẽ được xác nhận ở lần quét sau.
  */
 @Component
@@ -29,7 +30,7 @@ public class OrderPaymentNotifier {
     @Order(2)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPaymentResult(PaymentResult event) {
-        if (!event.success() || event.orderId() == null || !orders.isEnabled()) {
+        if (!event.success() || event.refunding() || event.orderId() == null || !orders.isEnabled()) {
             return;
         }
         try {

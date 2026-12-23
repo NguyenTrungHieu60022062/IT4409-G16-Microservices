@@ -28,6 +28,7 @@ import vn.it4409.g16.payment.config.VnpayProperties;
 import vn.it4409.g16.payment.model.NewPayment;
 import vn.it4409.g16.payment.model.Payment;
 import vn.it4409.g16.payment.model.PaymentMethod;
+import vn.it4409.g16.payment.model.PaymentStatus;
 import vn.it4409.g16.payment.repository.PaymentRepository;
 
 /** Luồng VNPay trên PostgreSQL embedded: tạo URL có chữ ký, rồi giả lập VNPay gọi IPN/return. */
@@ -120,6 +121,48 @@ class VnpayServiceDbTest {
         assertTrue(event.success());
         assertEquals("payment:" + p.id() + ":SUCCESS", event.eventKey());
         assertEquals(customer, event.customerId());
+    }
+
+    @Test
+    void moneyArrivingAfterOrderClosedIsRecordedAndRefundedOnce() {
+        Payment p = pending(PaymentMethod.BANK_CARD);
+        Map<String, String> sent = query(vnpay.createPaymentUrl(customer, p.id(), null, null));
+        payments.cancelForOrder(p.orderId(), "Đơn hết thời gian giữ hàng");
+
+        // Khách bỏ thanh toán sau khi đơn đóng: không có tiền nên không đổi gì.
+        assertEquals("02", vnpay.handleCallback(callback(sent, "24", null), "IPN").rspCode());
+        assertEquals("FAILED", payments.getMine(customer, p.id()).status());
+        assertEquals(List.of(), payments.listRefunds(p.id()));
+
+        VnpayService.CallbackResult ipn = vnpay.handleCallback(callback(sent, "00", null), "IPN");
+        assertEquals("00", ipn.rspCode());
+        assertTrue(ipn.paid());
+        assertTrue(ipn.refunding());
+        assertEquals("SUCCESS", ipn.payment().status());
+
+        VnpayService.CallbackResult again = vnpay.handleCallback(callback(sent, "00", null), "return");
+        assertEquals("02", again.rspCode());
+        assertTrue(again.refunding());
+        payments.cancelForOrder(p.orderId(), "Gọi lại");
+
+        assertEquals(1, payments.listRefunds(p.id()).size());
+        assertEquals(0, p.amount().compareTo(payments.listRefunds(p.id()).get(0).amount()));
+        assertEquals(1, published.size());
+        assertTrue(((PaymentResult) published.get(0)).refunding());
+    }
+
+    @Test
+    void lateMoneyForStillOpenOrderIsNotRefunded() {
+        Payment p = pending(PaymentMethod.BANK_CARD);
+        Map<String, String> sent = query(vnpay.createPaymentUrl(customer, p.id(), null, null));
+        payments.changeStatus(p.id(), PaymentStatus.FAILED, null, "Admin đánh dấu thất bại");
+
+        VnpayService.CallbackResult r = vnpay.handleCallback(callback(sent, "00", null), "IPN");
+
+        assertEquals("SUCCESS", r.payment().status());
+        assertFalse(r.refunding());
+        assertEquals(List.of(), payments.listRefunds(p.id()));
+        assertFalse(((PaymentResult) published.get(0)).refunding());
     }
 
     @Test

@@ -30,7 +30,9 @@ export default function VnpayReturn() {
         {result && !result.valid && <div className="alert alert--error" role="alert">Kết quả không hợp lệ: {result.message}. Giao dịch chưa được ghi nhận.</div>}
         {result?.valid && <>
           <div className={`alert ${ok ? "alert--success" : "alert--error"}`} role="status">
-            {ok ? "Thanh toán thành công." : `Thanh toán không thành công: ${result.message}. Bạn có thể thanh toán lại ở trang Thanh toán.`}
+            {ok ? result.refunding
+              ? "Đã nhận tiền, nhưng đơn hàng đã bị hủy hoặc hết hạn trước khi bạn thanh toán xong. Hệ thống đã tạo yêu cầu hoàn lại toàn bộ số tiền."
+              : "Thanh toán thành công." : `Thanh toán không thành công: ${result.message}. Bạn có thể thanh toán lại ở trang Thanh toán.`}
           </div>
           <table><tbody>
             <tr><th>Mã giao dịch</th><td>{result.transactionCode}</td></tr>

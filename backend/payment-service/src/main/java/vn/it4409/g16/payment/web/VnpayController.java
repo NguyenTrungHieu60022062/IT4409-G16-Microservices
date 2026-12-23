@@ -39,13 +39,13 @@ public class VnpayController {
 
     /** Thông tin trả cho trang kết quả: chỉ những gì khách cần xem. */
     public record ReturnView(boolean valid, boolean paid, String responseCode, String message,
-                             String transactionCode, UUID orderId, BigDecimal amount, String status) {
+                             String transactionCode, UUID orderId, BigDecimal amount, String status, boolean refunding) {
         static ReturnView of(CallbackResult r) {
             Payment p = r.payment();
             boolean valid = !"97".equals(r.rspCode()) && !"01".equals(r.rspCode()) && !"04".equals(r.rspCode());
             return new ReturnView(valid, r.paid(), r.responseCode(), r.responseMessage(),
                     p == null ? null : p.transactionCode(), p == null ? null : p.orderId(),
-                    p == null ? null : p.amount(), p == null ? null : p.status());
+                    p == null ? null : p.amount(), p == null ? null : p.status(), r.refunding());
         }
     }
 

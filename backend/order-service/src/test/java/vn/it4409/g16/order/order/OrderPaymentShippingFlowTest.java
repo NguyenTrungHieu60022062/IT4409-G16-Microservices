@@ -263,7 +263,7 @@ class OrderPaymentShippingFlowTest {
     }
 
     @Test
-    void paymentSyncIgnoresCodOtherStatusesAndClosedOrders() {
+    void paymentSyncIgnoresCodAndOtherStatusesAndRefundsClosedOrders() {
         CustomerOrder cod = storedOrder(PaymentMethod.COD);
         service.syncPaymentStatus(cod.getId(), "SUCCESS");
         assertEquals(OrderStatus.PENDING, cod.getStatus());
@@ -276,6 +276,9 @@ class OrderPaymentShippingFlowTest {
         cancelled.transitionTo(OrderStatus.CANCELLED, USER, null);
         service.syncPaymentStatus(cancelled.getId(), "SUCCESS");
         assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
+        // Tiền về khi đơn đã đóng -> nhờ Payment Service tạo yêu cầu hoàn tiền.
+        verify(payments, times(1)).cancelPayment(any(), anyString());
+        verify(payments).cancelPayment(eq(cancelled.getId()), anyString());
 
         verify(products, never()).confirmReservation(any());
         verify(events, never()).publishEvent(any(Object.class));
