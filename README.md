@@ -108,6 +108,8 @@ Truy cập:
 - Frontend: http://localhost:5173
 - API Gateway: http://localhost:8080
 
+Cửa hàng có sẵn 57 sản phẩm linh kiện máy tính (CPU, mainboard, RAM, card màn hình, ổ cứng, nguồn, vỏ, tản nhiệt) kèm tồn kho. Dữ liệu được Flyway của product-service nạp một lần từ `V2__seed_computer_parts.sql`, không ghi đè dữ liệu đã có.
+
 Dừng hệ thống:
 
 ```bash
