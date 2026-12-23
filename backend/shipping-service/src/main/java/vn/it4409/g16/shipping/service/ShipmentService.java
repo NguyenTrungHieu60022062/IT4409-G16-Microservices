@@ -50,13 +50,13 @@ public class ShipmentService {
         return new Tracking(s.trackingCode(), s.status(), shipments.findEvents(s.id()));
     }
 
-    /** Admin tạo vận đơn thủ công. */
+    /** Admin tạo đơn giao hàng thủ công. */
     @Transactional
     public Shipment create(NewShipment request) {
         return insert(request, "Shipment created");
     }
 
-    /** order-service: lấy vận đơn hiện có của đơn hoặc tạo mới (idempotent theo orderId). */
+    /** order-service: lấy đơn giao hàng hiện có của đơn hoặc tạo mới (gọi lại với cùng orderId không tạo trùng). */
     @Transactional
     public Shipment ensureForOrder(NewShipment request) {
         shipments.lockOrder(request.orderId());
@@ -70,7 +70,7 @@ public class ShipmentService {
     }
 
     /**
-     * Đổi trạng thái theo vòng đời; sau khi commit sẽ báo order-service (xem OrderStatusNotifier)
+     * Đổi trạng thái theo thứ tự cho phép; sau khi commit sẽ báo order-service (xem OrderStatusNotifier)
      * và tạo thông báo cho khách (xem CustomerNotifier).
      */
     @Transactional

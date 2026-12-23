@@ -29,7 +29,7 @@ public class OrderClient {
         return enabled;
     }
 
-    /** Báo trạng thái vận đơn mới cho đơn hàng. Ném RestClientException nếu order-service lỗi. */
+    /** Báo trạng thái đơn giao hàng mới cho đơn hàng. Ném RestClientException nếu order-service lỗi. */
     public void reportShipmentStatus(UUID orderId, String status) {
         restClient.post()
                 .uri("/internal/orders/{orderId}/shipment-status", orderId)

@@ -87,7 +87,7 @@ export default function Notification() {
   const admin = me?.role === "ADMIN";
   return (
     <G16MartShell>
-      <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Thông báo</span></div><h1>Thông báo</h1><p>{admin ? "Quản lý và theo dõi hàng đợi thông báo." : "Các thông báo gửi đến tài khoản của bạn."}</p></div></section>
+      <section className="page-head"><div className="container"><div className="crumbs"><span>Trang chủ</span><span className="sep">›</span><span>Thông báo</span></div><h1>Thông báo</h1><p>{admin ? "Quản lý và theo dõi các thông báo đã tạo." : "Các thông báo gửi đến tài khoản của bạn."}</p></div></section>
       <div className="container">
         {error && <div className="alert alert--error" role="alert">{error}</div>}
         {message && <div className="alert alert--success" role="status">{message}</div>}
@@ -98,11 +98,11 @@ export default function Notification() {
             <article><span>Đang chờ</span><strong className="orange">{summary.pending}</strong></article>
             <article><span>Thất bại</span><strong className="red">{summary.failed}</strong></article>
           </div>
-          <section className="panel"><div className="panel-head"><div><h2>Tạo thông báo</h2><p>Nhập UUID người nhận, phân tách bằng dấu phẩy hoặc xuống dòng.</p></div></div>
+          <section className="panel"><div className="panel-head"><div><h2>Tạo thông báo</h2><p>Nhập ID người nhận, phân tách bằng dấu phẩy hoặc xuống dòng.</p></div></div>
             <form onSubmit={submit}>
               <div className="field-row">
                 <div className="field"><label htmlFor="notice-type">Loại thông báo</label><select id="notice-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>{TYPES.map((type) => <option key={type} value={type}>{TYPE_LABELS[type]}</option>)}</select></div>
-                <div className="field"><label htmlFor="notice-recipients">UUID người nhận</label><input id="notice-recipients" required value={form.recipientIds} onChange={(e) => setForm({ ...form, recipientIds: e.target.value })} placeholder="UUID người dùng" /></div>
+                <div className="field"><label htmlFor="notice-recipients">ID người nhận</label><input id="notice-recipients" required value={form.recipientIds} onChange={(e) => setForm({ ...form, recipientIds: e.target.value })} placeholder="ID người dùng" /></div>
               </div>
               <div className="field"><label htmlFor="notice-title">Tiêu đề</label><input id="notice-title" maxLength={255} required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
               <div className="field"><label htmlFor="notice-content">Nội dung</label><textarea id="notice-content" required value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></div>

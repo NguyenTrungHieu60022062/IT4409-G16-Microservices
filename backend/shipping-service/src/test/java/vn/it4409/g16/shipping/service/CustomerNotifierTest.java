@@ -37,7 +37,7 @@ class CustomerNotifierTest {
 
         verify(client).send(argThat(k -> k.startsWith("shipment:" + shipmentId + ":DELIVERY_FAILED:")), eq(customer),
                 eq("SHIPPING_UPDATE"), eq("Giao hàng không thành công"),
-                eq("Vận đơn SP-1 chưa giao được (Khách không nghe máy). Đơn vị vận chuyển sẽ liên hệ để giao lại."));
+                eq("Đơn giao hàng SP-1 chưa giao được (Khách không nghe máy). Đơn vị vận chuyển sẽ liên hệ để giao lại."));
         assertEquals("Đơn hàng sắp được giao", CustomerNotifier.messageFor(event(ShipmentStatus.OUT_FOR_DELIVERY, null)).title());
         assertEquals("Đơn hàng bị hoàn trả", CustomerNotifier.messageFor(event(ShipmentStatus.RETURNED, " ")).title());
     }

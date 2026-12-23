@@ -32,7 +32,7 @@ public class ShippingClient {
                 : properties.shippingCarrier().trim();
     }
 
-    /** Lấy vận đơn hiện có của đơn hoặc tạo mới (WAITING_PICKUP). */
+    /** Lấy đơn giao hàng hiện có của đơn hoặc tạo mới (WAITING_PICKUP). */
     public ShipmentView ensureShipment(CustomerOrder order) {
         try {
             ShipmentView view = restClient.post()
@@ -49,14 +49,14 @@ public class ShippingClient {
             return view;
         } catch (ResourceAccessException e) {
             throw ApiException.of(HttpStatus.SERVICE_UNAVAILABLE,
-                    "SHIPPING_SERVICE_UNAVAILABLE", "Shipping Service hiện không khả dụng.");
+                    "SHIPPING_SERVICE_UNAVAILABLE", "Shipping Service tạm thời không hoạt động. Vui lòng thử lại sau.");
         } catch (RestClientException e) {
             throw ApiException.of(HttpStatus.BAD_GATEWAY,
-                    "SHIPPING_SERVICE_ERROR", "Không tạo được vận đơn ở Shipping Service.");
+                    "SHIPPING_SERVICE_ERROR", "Không tạo được đơn giao hàng ở Shipping Service.");
         }
     }
 
-    /** Vận đơn mới nhất của đơn; empty nếu Shipping Service chưa có vận đơn nào. */
+    /** Đơn giao hàng mới nhất của đơn; empty nếu Shipping Service chưa có đơn giao hàng nào. */
     public Optional<ShipmentView> findShipment(UUID orderId) {
         try {
             return Optional.ofNullable(restClient.get()
@@ -68,10 +68,10 @@ public class ShippingClient {
             return Optional.empty();
         } catch (ResourceAccessException e) {
             throw ApiException.of(HttpStatus.SERVICE_UNAVAILABLE,
-                    "SHIPPING_SERVICE_UNAVAILABLE", "Shipping Service hiện không khả dụng.");
+                    "SHIPPING_SERVICE_UNAVAILABLE", "Shipping Service tạm thời không hoạt động. Vui lòng thử lại sau.");
         } catch (RestClientException e) {
             throw ApiException.of(HttpStatus.BAD_GATEWAY,
-                    "SHIPPING_SERVICE_ERROR", "Không đọc được vận đơn ở Shipping Service.");
+                    "SHIPPING_SERVICE_ERROR", "Không đọc được đơn giao hàng ở Shipping Service.");
         }
     }
 

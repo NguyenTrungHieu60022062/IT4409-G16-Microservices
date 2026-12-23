@@ -174,7 +174,7 @@ public class ProductService {
 
     /**
      * Tra cứu nhiều sản phẩm một lần cho giỏ hàng/đơn hàng. Chỉ trả sản phẩm ACTIVE: id không tồn tại
-     * hoặc đã ngừng bán sẽ bị bỏ qua (bên gọi tự hiểu là "không còn khả dụng"). Giữ thứ tự của danh sách đầu vào.
+     * hoặc đã ngừng bán sẽ bị bỏ qua (bên gọi tự hiểu là "không còn bán"). Giữ thứ tự của danh sách đầu vào.
      */
     public List<ProductBatchItem> getProductsByIds(List<UUID> ids) {
         if (ids == null || ids.isEmpty()) {

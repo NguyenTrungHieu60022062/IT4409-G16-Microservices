@@ -13,8 +13,8 @@ import vn.it4409.g16.shipping.client.OrderClient;
 import vn.it4409.g16.shipping.model.ShipmentStatus;
 
 /**
- * Sau khi đổi trạng thái vận đơn đã commit, báo sang order-service để đơn tự chuyển SHIPPING/COMPLETED.
- * Lỗi chỉ ghi log: order-service có job đối soát định kỳ nên trạng thái sẽ được đồng bộ lại.
+ * Sau khi đổi trạng thái đơn giao hàng đã commit, báo sang order-service để đơn tự chuyển SHIPPING/COMPLETED.
+ * Lỗi chỉ ghi log: order-service có tác vụ kiểm tra lại chạy định kỳ nên trạng thái sẽ được đồng bộ lại.
  */
 @Component
 public class OrderStatusNotifier {
@@ -39,7 +39,7 @@ public class OrderStatusNotifier {
         try {
             orders.reportShipmentStatus(event.orderId(), event.status().name());
         } catch (RuntimeException e) {
-            log.warn("Không báo được trạng thái {} của vận đơn {} cho order-service: {}",
+            log.warn("Không báo được trạng thái {} của đơn giao hàng {} cho order-service: {}",
                     event.status(), event.shipmentId(), e.getMessage());
         }
     }

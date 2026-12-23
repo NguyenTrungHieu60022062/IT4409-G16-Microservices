@@ -15,7 +15,7 @@ import vn.it4409.g16.order.order.entity.PaymentMethod;
 /**
  * Tự tạo thông báo cho khách khi đơn được tạo hoặc đổi trạng thái (sau khi transaction commit).
  * Lỗi chỉ ghi log để không ảnh hưởng tới đơn hàng. eventKey = order:{id}:{trạng thái} nên
- * job đối soát gọi lại cũng không tạo thông báo trùng.
+ * tác vụ kiểm tra lại gọi thêm lần nữa cũng không tạo thông báo trùng.
  */
 @Component
 public class CustomerNotifier {
@@ -61,10 +61,10 @@ public class CustomerNotifier {
         return switch (e.status()) {
             case CONFIRMED -> new Message("ORDER_CONFIRMATION", "Đơn hàng đã được xác nhận",
                     "Đơn " + code + " đã được xác nhận và đang được chuẩn bị để giao."
-                            + (e.trackingCode() == null ? "" : " Mã vận đơn: " + e.trackingCode() + "."));
+                            + (e.trackingCode() == null ? "" : " Mã giao hàng: " + e.trackingCode() + "."));
             case SHIPPING -> new Message("SHIPPING_UPDATE", "Đơn hàng đang được giao",
                     "Đơn " + code + " đã được bàn giao cho đơn vị vận chuyển."
-                            + (e.trackingCode() == null ? "" : " Mã vận đơn: " + e.trackingCode() + "."));
+                            + (e.trackingCode() == null ? "" : " Mã giao hàng: " + e.trackingCode() + "."));
             case COMPLETED -> new Message("ORDER_UPDATE", "Đơn hàng đã hoàn tất",
                     "Đơn " + code + " đã giao thành công. Cảm ơn bạn đã mua sắm tại G16-Mart!");
             case CANCELLED -> new Message("ORDER_UPDATE", "Đơn hàng đã bị hủy",

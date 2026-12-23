@@ -17,7 +17,7 @@ import vn.it4409.g16.order.order.service.OrderService;
 
 /**
  * API nội bộ cho shipping-service và payment-service (header X-Internal-Service-Token, xem SecurityConfig).
- * Shipping báo trạng thái vận đơn mới, Payment báo giao dịch đã thanh toán; gọi lại nhiều lần với cùng trạng thái là an toàn.
+ * Shipping báo trạng thái đơn giao hàng mới, Payment báo giao dịch đã thanh toán; gọi lại nhiều lần với cùng trạng thái là an toàn.
  */
 @RestController
 @RequestMapping("/internal/orders")

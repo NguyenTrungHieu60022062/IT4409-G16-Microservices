@@ -51,11 +51,11 @@ import vn.it4409.g16.order.web.ApiException;
  * 1. Lấy giá + tồn kho từ Product Service (không tin giá từ client).
  * 2. Giữ hàng (reservation, hết hạn sau TTL của Product Service) -> nếu lỗi thì KHÔNG lưu đơn.
  * 3. Lưu đơn PENDING rồi tạo giao dịch PENDING ở Payment Service (lỗi chỉ ghi log, tạo lại khi xác nhận).
- * 4. Xác nhận -> bắt buộc có giao dịch (đơn trả trước phải SUCCESS) -> confirm reservation
- *    (trừ kho thật) -> tạo vận đơn ở Shipping Service. Đơn COD do admin xác nhận; đơn trả trước tự
- *    xác nhận khi giao dịch SUCCESS (Payment Service báo sang, job đối soát làm dự phòng).
- * 5. SHIPPING bắt buộc có vận đơn; COMPLETED với COD -> ghi nhận đã thu tiền.
- *    Vận đơn DELIVERED -> đơn tự COMPLETED (Shipping Service báo sang, job đối soát làm dự phòng).
+ * 4. Xác nhận -> bắt buộc có giao dịch (đơn thanh toán trước phải SUCCESS) -> confirm reservation
+ *    (trừ kho thật) -> tạo đơn giao hàng ở Shipping Service. Đơn COD do admin xác nhận; đơn thanh toán trước tự
+ *    xác nhận khi giao dịch SUCCESS (Payment Service báo sang, tác vụ kiểm tra lại làm dự phòng).
+ * 5. SHIPPING bắt buộc có đơn giao hàng; COMPLETED với COD -> ghi nhận đã thu tiền.
+ *    Đơn giao hàng DELIVERED -> đơn tự COMPLETED (Shipping Service báo sang, tác vụ kiểm tra lại làm dự phòng).
  * 6. Hủy/hết hạn -> release reservation và hủy giao dịch (đã thu tiền thì tạo yêu cầu hoàn tiền).
  */
 @Service
@@ -184,7 +184,7 @@ public class OrderService {
         try {
             response = tx.execute(status -> OrderResponse.from(orders.saveAndFlush(order)));
         } catch (DataIntegrityViolationException e) {
-            // Hai request cùng Idempotency-Key chạy song song: giữ đơn tạo trước, nhả hàng của đơn này.
+            // Hai request cùng Idempotency-Key chạy song song: giữ đơn tạo trước, trả lại số hàng đã giữ của đơn này.
             releaseQuietly(reservation.id());
             if (key != null) {
                 Optional<OrderResponse> existing = findByIdempotencyKey(userId, key);
@@ -322,7 +322,7 @@ public class OrderService {
     private void confirmLocked(CustomerOrder order, UUID actorId, String reason) {
         requireTransition(order, OrderStatus.CONFIRMED);
 
-        // Bắt buộc có giao dịch trước khi trừ kho; đơn trả trước phải thanh toán xong.
+        // Bắt buộc có giao dịch trước khi trừ kho; đơn thanh toán trước phải thanh toán xong.
         PaymentView payment = payments.ensurePayment(
                 order.getId(), order.getUserId(), order.getTotalAmount(), order.getPaymentMethod());
         order.attachPayment(payment.id());
@@ -344,11 +344,11 @@ public class OrderService {
             throw ApiException.conflict("RESERVATION_CONFIRM_FAILED",
                     "Không xác nhận được tồn kho cho đơn này.");
         }
-        // Kho đã trừ thật nên lỗi vận đơn không chặn xác nhận; sẽ tạo lại khi chuyển SHIPPING.
+        // Kho đã trừ thật nên lỗi đơn giao hàng không chặn xác nhận; sẽ tạo lại khi chuyển SHIPPING.
         try {
             ensureShipment(order);
         } catch (RuntimeException e) {
-            log.warn("Chưa tạo được vận đơn cho đơn {}: {}", order.getOrderCode(), e.getMessage());
+            log.warn("Chưa tạo được đơn giao hàng cho đơn {}: {}", order.getOrderCode(), e.getMessage());
         }
         order.transitionTo(OrderStatus.CONFIRMED, actorId, reasonOrDefault(reason, "Xác nhận đơn hàng"));
     }
@@ -363,7 +363,7 @@ public class OrderService {
     // ------------------------------------------------------------------ đồng bộ từ thanh toán
 
     /**
-     * Payment Service báo trạng thái giao dịch (hoặc job đối soát đọc được): SUCCESS -> đơn trả trước
+     * Payment Service báo trạng thái giao dịch (hoặc tác vụ kiểm tra lại đọc được): SUCCESS -> đơn thanh toán trước
      * đang PENDING tự chuyển CONFIRMED. confirmLocked đọc lại giao dịch từ Payment Service nên không
      * tin riêng lời báo. Đơn đã CANCELLED/EXPIRED -> gọi hủy giao dịch để Payment Service tạo yêu cầu hoàn
      * tiền (trường hợp lần hủy trước bị lỗi). COD, trạng thái khác thì bỏ qua; gọi lại nhiều lần là an toàn.
@@ -389,17 +389,17 @@ public class OrderService {
         return OrderResponse.from(order);
     }
 
-    /** Đơn trả trước còn trong hạn giữ hàng: job đối soát dùng khi lời báo từ Payment Service bị lỡ. */
+    /** Đơn thanh toán trước còn trong hạn giữ hàng: tác vụ kiểm tra lại dùng khi lời báo từ Payment Service bị lỡ. */
     @Transactional(readOnly = true)
     public List<UUID> findOrdersAwaitingPayment(int page, int size) {
         return orders.findIdsAwaitingPayment(
                 OrderStatus.PENDING, PaymentMethod.COD, OffsetDateTime.now(), PageRequest.of(page, size));
     }
 
-    // ------------------------------------------------------------------ đồng bộ từ vận đơn
+    // ------------------------------------------------------------------ đồng bộ từ đơn giao hàng
 
     /**
-     * Shipping Service báo trạng thái vận đơn (hoặc job đối soát đọc được):
+     * Shipping Service báo trạng thái đơn giao hàng (hoặc tác vụ kiểm tra lại đọc được):
      * - đã lấy hàng / đang giao  -> đơn CONFIRMED chuyển SHIPPING;
      * - DELIVERED                -> đơn chuyển COMPLETED (qua SHIPPING nếu cần), COD ghi nhận đã thu tiền.
      * Trạng thái khác hoặc đơn đã ở trạng thái đích thì bỏ qua, nên gọi lại nhiều lần là an toàn.
@@ -421,7 +421,7 @@ public class OrderService {
                     order.transitionTo(OrderStatus.SHIPPING, null, "Đơn vị vận chuyển đã lấy hàng");
                 }
                 if (order.getStatus() == OrderStatus.SHIPPING) {
-                    completeLocked(order, null, "Tự động hoàn tất: vận đơn đã giao thành công");
+                    completeLocked(order, null, "Tự động hoàn tất: đơn giao hàng đã giao thành công");
                 }
             }
             default -> {
@@ -433,7 +433,7 @@ public class OrderService {
         return OrderResponse.from(order);
     }
 
-    /** Đơn đang chờ giao có vận đơn: job đối soát dùng khi lời báo từ Shipping Service bị lỡ. */
+    /** Đơn đang chờ giao có đơn giao hàng: tác vụ kiểm tra lại dùng khi lời báo từ Shipping Service bị lỡ. */
     @Transactional(readOnly = true)
     public List<UUID> findOrdersAwaitingDelivery(int page, int size) {
         return orders.findIdsWithShipment(
@@ -455,7 +455,7 @@ public class OrderService {
         }
     }
 
-    /** Hủy giao dịch của đơn; lỗi chỉ ghi log để không chặn việc hủy đơn và nhả kho. */
+    /** Hủy giao dịch của đơn; lỗi chỉ ghi log để không chặn việc hủy đơn và trả lại số hàng đã giữ. */
     private void cancelPaymentQuietly(CustomerOrder order, String reason) {
         try {
             payments.cancelPayment(order.getId(), reason);
@@ -477,7 +477,7 @@ public class OrderService {
                         order.getReservationId(), order.getOrderCode());
             } else {
                 throw ApiException.conflict("RESERVATION_RELEASE_FAILED",
-                        "Không nhả được tồn kho cho đơn này.");
+                        "Không trả lại được số hàng đã giữ cho đơn này.");
             }
         }
         order.transitionTo(OrderStatus.CANCELLED, actorId, reason);
@@ -505,7 +505,7 @@ public class OrderService {
             products.releaseReservation(order.getReservationId());
         } catch (ProductServiceException e) {
             if (e.status() != 404) {
-                log.warn("Không nhả được reservation {} của đơn {}: {} ({})",
+                log.warn("Không trả lại được số hàng đã giữ, reservation {} của đơn {}: {} ({})",
                         order.getReservationId(), order.getOrderCode(), e.code(), e.status());
                 return false;
             }
@@ -580,7 +580,7 @@ public class OrderService {
             products.releaseReservation(reservationId);
         } catch (RuntimeException e) {
             // Reservation sẽ tự hết hạn sau TTL ở Product Service
-            log.warn("Không nhả được reservation {}: {}", reservationId, e.getMessage());
+            log.warn("Không trả lại được số hàng đã giữ, reservation {}: {}", reservationId, e.getMessage());
         }
     }
 

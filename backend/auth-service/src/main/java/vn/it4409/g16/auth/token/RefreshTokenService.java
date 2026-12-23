@@ -127,7 +127,7 @@ public class RefreshTokenService {
 
     /**
      * Dọn định kỳ các refresh token thuộc phiên đã hết hạn quá 24 giờ để bảng không phình vô hạn,
-     * nhưng vẫn giữ các token đã xoay trong suốt vòng đời phiên nhằm phát hiện tái sử dụng (reuse).
+     * nhưng vẫn giữ các token đã xoay trong suốt thời gian phiên còn hiệu lực nhằm phát hiện tái sử dụng (reuse).
      */
     @Scheduled(fixedRateString = "PT1H")
     @Transactional

@@ -12,7 +12,7 @@ import vn.it4409.g16.shipping.web.ShippingController.CreateRequest;
 
 /**
  * API nội bộ cho order-service (header X-Internal-Service-Token, xem SecurityConfig).
- * Tạo vận đơn theo orderId, idempotent: gọi lại trả về vận đơn đã có.
+ * Tạo đơn giao hàng theo orderId, không tạo trùng: gọi lại trả về đơn giao hàng đã có.
  */
 @RestController
 @RequestMapping("/internal/shipments")

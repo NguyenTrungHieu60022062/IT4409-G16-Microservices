@@ -34,7 +34,7 @@ import vn.it4409.g16.payment.repository.PaymentRepository;
  *   <li>VNPay chuyển trình duyệt về return URL: frontend gửi tham số cho backend kiểm chữ ký và hiển thị kết quả.</li>
  * </ol>
  * IPN là nguồn chính. Khi chạy ở localhost VNPay không gọi được IPN, nên return URL (đã kiểm chữ ký) cũng ghi
- * nhận kết quả theo cùng một logic; hai đường đều idempotent nên gọi cả hai không ghi trùng.
+ * nhận kết quả theo cùng một logic; gọi cả hai đường cũng không ghi trùng.
  */
 @Service
 public class VnpayService {

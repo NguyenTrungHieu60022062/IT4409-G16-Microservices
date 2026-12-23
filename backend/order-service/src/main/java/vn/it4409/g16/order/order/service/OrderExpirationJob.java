@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Định kỳ chuyển các đơn PENDING đã quá hạn giữ hàng sang EXPIRED và nhả tồn kho. */
+/** Định kỳ chuyển các đơn PENDING đã quá hạn giữ hàng sang EXPIRED và trả lại số hàng đã giữ. */
 @Component
 public class OrderExpirationJob {
 

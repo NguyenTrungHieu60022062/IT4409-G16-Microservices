@@ -484,7 +484,7 @@ public class ExternalAuthService {
 
             if (!StringUtils.hasText(sub) || sub.length() > 64 || !StringUtils.hasText(email) || !email.contains("@")) {
                 throw ApiException.unauthorized("INVALID_GOOGLE_TOKEN",
-                        "Không đọc được định danh email hợp lệ từ tài khoản Google.");
+                        "Không đọc được địa chỉ email hợp lệ từ tài khoản Google.");
             }
             if (!emailVerified) {
                 throw ApiException.unauthorized("GOOGLE_EMAIL_UNVERIFIED",

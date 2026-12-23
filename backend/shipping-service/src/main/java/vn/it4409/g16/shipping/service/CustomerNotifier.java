@@ -11,7 +11,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import vn.it4409.g16.shipping.client.NotificationClient;
 
 /**
- * Sau khi đổi trạng thái vận đơn đã commit, tạo thông báo cho khách với những trạng thái mà đơn hàng
+ * Sau khi đổi trạng thái đơn giao hàng đã commit, tạo thông báo cho khách với những trạng thái mà đơn hàng
  * không tự báo: sắp giao, giao không thành công, hoàn trả. (Lấy hàng/giao xong làm đơn chuyển
  * SHIPPING/COMPLETED và order-service đã báo.) Lỗi chỉ ghi log.
  */
@@ -40,7 +40,7 @@ public class CustomerNotifier {
         try {
             notifications.send(key, event.customerId(), "SHIPPING_UPDATE", message.title(), message.content());
         } catch (RuntimeException e) {
-            log.warn("Không tạo được thông báo {} cho vận đơn {}: {}", event.status(), event.trackingCode(), e.getMessage());
+            log.warn("Không tạo được thông báo {} cho đơn giao hàng {}: {}", event.status(), event.trackingCode(), e.getMessage());
         }
     }
 
@@ -49,11 +49,11 @@ public class CustomerNotifier {
         String note = e.description() == null || e.description().isBlank() ? "" : " (" + e.description().trim() + ")";
         return switch (e.status()) {
             case OUT_FOR_DELIVERY -> new Message("Đơn hàng sắp được giao",
-                    "Vận đơn " + code + " đang được giao đến bạn. Vui lòng để ý điện thoại để nhận hàng.");
+                    "Đơn giao hàng " + code + " đang được giao đến bạn. Vui lòng để ý điện thoại để nhận hàng.");
             case DELIVERY_FAILED -> new Message("Giao hàng không thành công",
-                    "Vận đơn " + code + " chưa giao được" + note + ". Đơn vị vận chuyển sẽ liên hệ để giao lại.");
+                    "Đơn giao hàng " + code + " chưa giao được" + note + ". Đơn vị vận chuyển sẽ liên hệ để giao lại.");
             case RETURNED -> new Message("Đơn hàng bị hoàn trả",
-                    "Vận đơn " + code + " đã được hoàn về cửa hàng" + note + ". Vui lòng liên hệ G16-Mart nếu cần hỗ trợ.");
+                    "Đơn giao hàng " + code + " đã được trả về cửa hàng" + note + ". Vui lòng liên hệ G16-Mart nếu cần hỗ trợ.");
             default -> null;
         };
     }

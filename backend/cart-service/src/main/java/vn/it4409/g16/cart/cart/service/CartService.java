@@ -56,7 +56,7 @@ public class CartService {
         if (!"ACTIVE".equals(product.status())) {
             throw ApiException.conflict(
                     "PRODUCT_NOT_AVAILABLE",
-                    "Sản phẩm hiện không khả dụng."
+                    "Sản phẩm hiện không còn bán."
             );
         }
 

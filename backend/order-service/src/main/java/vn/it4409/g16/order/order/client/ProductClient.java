@@ -23,7 +23,7 @@ import vn.it4409.g16.order.config.OrderProperties;
 import vn.it4409.g16.order.web.ApiException;
 
 /**
- * Gọi Product Service: tra giá/tồn kho (public) và giữ/xác nhận/nhả tồn kho (internal,
+ * Gọi Product Service: tra giá/tồn kho (public) và giữ hàng/xác nhận/trả lại số hàng đã giữ (internal,
  * xác thực bằng header X-Internal-Service-Token).
  */
 @Component
@@ -138,7 +138,7 @@ public class ProductClient {
     private static ApiException translate(RestClientException e) {
         if (e instanceof ResourceAccessException) {
             return ApiException.of(HttpStatus.SERVICE_UNAVAILABLE,
-                    "PRODUCT_SERVICE_UNAVAILABLE", "Product Service hiện không khả dụng.");
+                    "PRODUCT_SERVICE_UNAVAILABLE", "Product Service tạm thời không hoạt động. Vui lòng thử lại sau.");
         }
         return ApiException.of(HttpStatus.BAD_GATEWAY,
                 "PRODUCT_SERVICE_ERROR", "Không thể xử lý phản hồi từ Product Service.");

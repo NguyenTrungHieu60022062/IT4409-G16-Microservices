@@ -12,8 +12,8 @@ import vn.it4409.g16.order.order.client.PaymentClient;
 import vn.it4409.g16.order.order.client.PaymentClient.PaymentView;
 
 /**
- * Đối soát dự phòng: Payment Service báo ngay khi giao dịch SUCCESS, nhưng nếu lần báo đó lỗi
- * (order-service đang tắt, mạng chập chờn...) thì job này đọc lại giao dịch của các đơn trả trước
+ * Kiểm tra lại để dự phòng: Payment Service báo ngay khi giao dịch SUCCESS, nhưng nếu lần báo đó lỗi
+ * (order-service đang tắt, mạng chập chờn...) thì job này đọc lại giao dịch của các đơn thanh toán trước
  * còn PENDING và xác nhận, để đơn đã trả tiền không bị hết hạn giữ hàng.
  * Chu kỳ phải ngắn hơn nhiều so với thời gian giữ hàng (mặc định 15 phút).
  */

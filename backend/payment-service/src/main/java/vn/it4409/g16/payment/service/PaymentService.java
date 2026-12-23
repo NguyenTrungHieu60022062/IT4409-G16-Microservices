@@ -20,7 +20,7 @@ import vn.it4409.g16.payment.repository.PaymentRepository;
 
 /**
  * Nghiệp vụ giao dịch và hoàn tiền.
- * Vòng đời: PENDING -> SUCCESS | FAILED; SUCCESS -> PARTIALLY_REFUNDED -> REFUNDED khi hoàn tiền xong.
+ * Các trạng thái: PENDING -> SUCCESS | FAILED; SUCCESS -> PARTIALLY_REFUNDED -> REFUNDED khi hoàn tiền xong.
  */
 @Service
 public class PaymentService {
@@ -85,7 +85,7 @@ public class PaymentService {
         }
         payments.insertEvent(id, PaymentStatus.PENDING, next, description);
         Payment updated = reload(id);
-        // Admin chốt kết quả giao dịch trả trước -> báo khách (sau khi commit, xem CustomerNotifier).
+        // Admin xác nhận kết quả giao dịch thanh toán trước -> báo khách (sau khi commit, xem CustomerNotifier).
         events.publishEvent(PaymentResult.of(updated, next == PaymentStatus.SUCCESS, description,
                 "payment:" + id + ":" + next));
         return updated;

@@ -46,7 +46,7 @@ Hệ thống sử dụng JWT để xác thực, RBAC để phân quyền và Int
 - **Giỏ hàng:** Thêm, sửa, xóa sản phẩm trong giỏ.
 - **Đơn hàng:** Tạo đơn, giữ hàng và theo dõi trạng thái.
 - **Thanh toán:** Tạo giao dịch và xử lý hoàn tiền.
-- **Vận chuyển:** Tạo vận đơn và cập nhật trạng thái giao hàng.
+- **Vận chuyển:** Tạo đơn giao hàng và cập nhật trạng thái giao hàng.
 - **Thông báo:** Quản lý thông báo người dùng và quản trị viên.
 
 ### Quy trình đặt hàng
@@ -54,7 +54,7 @@ Hệ thống sử dụng JWT để xác thực, RBAC để phân quyền và Int
 1. Khách hàng thêm sản phẩm vào giỏ hàng.
 2. Order Service tiếp nhận yêu cầu và kiểm tra tồn kho thông qua Product Service.
 3. Hệ thống giữ hàng và tạo giao dịch thanh toán.
-4. Đơn trả trước tự động được xác nhận khi thanh toán thành công; đơn COD do quản trị viên xác nhận. Sau khi đơn hàng được xác nhận, Shipping Service tạo vận đơn.
+4. Đơn thanh toán trước tự động được xác nhận khi thanh toán thành công; đơn COD do quản trị viên xác nhận. Sau khi đơn hàng được xác nhận, Shipping Service tạo đơn giao hàng.
 5. Trạng thái vận chuyển được đồng bộ về Order Service.
 6. Khi giao hàng thành công, đơn hàng tự động chuyển sang `COMPLETED`.
 

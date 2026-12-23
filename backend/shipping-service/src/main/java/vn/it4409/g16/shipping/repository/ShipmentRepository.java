@@ -60,7 +60,7 @@ public class ShipmentRepository {
         return first(db.query("SELECT * FROM shipments WHERE id=?", SHIPMENT, id));
     }
 
-    /** Khoá dòng vận đơn đến hết transaction. */
+    /** Khoá dòng đơn giao hàng đến hết transaction. */
     public Optional<Shipment> findByIdForUpdate(UUID id) {
         return first(db.query("SELECT * FROM shipments WHERE id=? FOR UPDATE", SHIPMENT, id));
     }
@@ -90,7 +90,7 @@ public class ShipmentRepository {
                 EVENT, shipmentId);
     }
 
-    /** Khoá theo orderId (advisory lock) để hai lời gọi song song không tạo hai vận đơn cho một đơn. */
+    /** Khoá theo orderId (advisory lock) để hai lời gọi song song không tạo hai đơn giao hàng cho một đơn. */
     public void lockOrder(UUID orderId) {
         db.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> null, "shipment-order:" + orderId);
     }

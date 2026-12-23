@@ -1,12 +1,12 @@
 package vn.it4409.g16.order.order.entity;
 
 /**
- * Vòng đời đơn hàng:
+ * Các trạng thái của đơn hàng:
  * PENDING -> CONFIRMED -> SHIPPING -> COMPLETED
  * PENDING -> CANCELLED (khách/admin hủy) | EXPIRED (hết hạn giữ hàng)
  *
  * Đơn đã CONFIRMED thì tồn kho đã bị trừ thật ở Product Service (reservation CONFIRMED,
- * không có API hoàn kho) nên không cho hủy.
+ * không có API cộng hàng trở lại kho) nên không cho hủy.
  */
 public enum OrderStatus {
     PENDING,

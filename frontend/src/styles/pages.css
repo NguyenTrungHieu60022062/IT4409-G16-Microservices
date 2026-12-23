@@ -150,7 +150,7 @@
 .g16mart .notice-body p { margin: 4px 0; color: var(--ink-soft); }
 .g16mart .notice-body small { color: var(--fg-mute); font-size: var(--text-xs); }
 
-/* ---------- Hành trình vận đơn ---------- */
+/* ---------- Quá trình giao hàng ---------- */
 .g16mart .shipping-timeline {
   margin-top: var(--s5);
   padding: var(--s5);

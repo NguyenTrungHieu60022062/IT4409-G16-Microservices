@@ -107,10 +107,10 @@ export default function ProductInventory() {
   }
 
   async function archive(product) {
-    if (!window.confirm(`Lưu trữ sản phẩm "${product.name}"? Sản phẩm sẽ không còn được bán.`)) return;
+    if (!window.confirm(`Ngừng bán sản phẩm "${product.name}"? Khách sẽ không còn thấy và mua được sản phẩm này.`)) return;
     setError(""); setMessage("");
-    try { await productApi.archive(product.id); setMessage("Đã lưu trữ sản phẩm."); await load(); }
-    catch (err) { setError(err.message || "Không lưu trữ được sản phẩm."); }
+    try { await productApi.archive(product.id); setMessage("Đã ngừng bán sản phẩm."); await load(); }
+    catch (err) { setError(err.message || "Không ngừng bán được sản phẩm."); }
   }
 
   const totalPages = data.totalPages || Math.ceil((data.total || 0) / (data.size || 12));
@@ -151,7 +151,7 @@ export default function ProductInventory() {
           <div className="field-row">
             <div className="field"><label htmlFor="p-cat">Danh mục</label><select id="p-cat" required value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">— Chọn —</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
             <div className="field"><label htmlFor="p-name">Tên sản phẩm</label><input id="p-name" required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-            <div className="field"><label htmlFor="p-sku">SKU</label><input id="p-sku" required maxLength={64} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></div>
+            <div className="field"><label htmlFor="p-sku">Mã sản phẩm</label><input id="p-sku" required maxLength={64} value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></div>
           </div>
           <div className="field-row">
             <div className="field"><label htmlFor="p-price">Giá bán (VND)</label><input id="p-price" type="number" min="0" step="1" required value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
@@ -191,10 +191,10 @@ export default function ProductInventory() {
               <h3 className="name">{p.name}</h3>
               {p.description && <p className="desc">{p.description}</p>}
               <div className="price"><span className="now">{money(p.price)}</span>{discount > 0 && <span className="was">{money(p.originalPrice)}</span>}</div>
-              <span className={`stock${inStock === false ? " is-out" : ""}`}><span className="dot" />{s ? (inStock ? `Còn ${s.availableQuantity} sản phẩm` : "Hết hàng") : `SKU ${p.sku}`}</span>
+              <span className={`stock${inStock === false ? " is-out" : ""}`}><span className="dot" />{s ? (inStock ? `Còn ${s.availableQuantity} sản phẩm` : "Hết hàng") : `Mã sản phẩm ${p.sku}`}</span>
               <div className="card-actions">
                 <button className="btn" disabled={inStock === false} onClick={() => addToCart(p)}>{inStock === false ? "Tạm hết hàng" : "Thêm vào giỏ"}</button>
-                {admin && <div className="admin-actions"><button className="btn" onClick={() => adjust(p)}>Điều chỉnh kho</button><button className="btn" onClick={() => archive(p)}>Lưu trữ</button></div>}
+                {admin && <div className="admin-actions"><button className="btn" onClick={() => adjust(p)}>Điều chỉnh kho</button><button className="btn" onClick={() => archive(p)}>Ngừng bán</button></div>}
               </div>
             </article>; })}</div>}
         {totalPages > 1 && <div className="pager">

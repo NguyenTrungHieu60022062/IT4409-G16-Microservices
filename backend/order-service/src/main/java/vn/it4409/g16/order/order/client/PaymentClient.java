@@ -20,7 +20,7 @@ import vn.it4409.g16.order.web.ApiException;
 
 /**
  * Gọi API nội bộ /internal/payments của Payment Service (header X-Internal-Service-Token).
- * Các API bên kia idempotent theo orderId nên gọi lại khi lỗi mạng là an toàn.
+ * Các API bên kia không tạo trùng khi gọi lại với cùng orderId nên thử lại khi lỗi mạng là an toàn.
  */
 @Component
 public class PaymentClient {
@@ -117,7 +117,7 @@ public class PaymentClient {
     private static ApiException translate(RestClientException e) {
         if (e instanceof ResourceAccessException) {
             return ApiException.of(HttpStatus.SERVICE_UNAVAILABLE,
-                    "PAYMENT_SERVICE_UNAVAILABLE", "Payment Service hiện không khả dụng.");
+                    "PAYMENT_SERVICE_UNAVAILABLE", "Payment Service tạm thời không hoạt động. Vui lòng thử lại sau.");
         }
         return ApiException.of(HttpStatus.BAD_GATEWAY,
                 "PAYMENT_SERVICE_ERROR", "Không xử lý được yêu cầu với Payment Service.");

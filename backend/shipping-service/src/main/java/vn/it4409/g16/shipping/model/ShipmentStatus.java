@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Vòng đời vận đơn:
+ * Các trạng thái của đơn giao hàng:
  * WAITING_PICKUP -> PICKED_UP -> IN_TRANSIT -> OUT_FOR_DELIVERY -> DELIVERED
  * Mọi bước trước khi giao xong có thể sang DELIVERY_FAILED hoặc RETURNED; giao lỗi thì giao lại được.
  */
