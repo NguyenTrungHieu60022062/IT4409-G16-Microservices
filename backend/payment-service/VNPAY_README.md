@@ -23,7 +23,7 @@ Frontend ── GET /api/payments/vnpay/return?vnp_... ─▶ Payment Service (k
    | Chữ ký `vnp_SecureHash` | `97` Invalid Checksum |
    | Có giao dịch với `vnp_TxnRef` | `01` Order not found |
    | `vnp_Amount` khớp số tiền trong DB | `04` Invalid amount |
-   | Giao dịch còn `PENDING` | `02` Order already confirmed |
+   | Giao dịch còn `PENDING` (hoặc `FAILED` mà VNPay báo đã trừ tiền, xem "Tiền về muộn") | `02` Order already confirmed |
    | Lỗi không lường trước | `99` Unknown error |
 
    Hợp lệ thì trả `00`. Nếu `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00` thì giao dịch sang `SUCCESS`, `providerReference = VNPAY-<vnp_TransactionNo>`. Nếu khách hủy hoặc thanh toán lỗi (vd. mã `24`, `51`), giao dịch **giữ `PENDING`** và ghi lịch sử để khách thanh toán lại.
@@ -31,7 +31,11 @@ Frontend ── GET /api/payments/vnpay/return?vnp_... ─▶ Payment Service (k
 
 IPN là nguồn chính để ghi nhận tiền. Khi chạy ở `localhost`, VNPay không gọi vào máy được nên **return URL (đã kiểm chữ ký) cũng ghi nhận kết quả** theo cùng logic. Cả hai đường đều idempotent: gọi cả hai không ghi trùng.
 
-Sau khi giao dịch `SUCCESS`, admin xác nhận đơn như bình thường (order-service chỉ cho xác nhận đơn trả trước khi giao dịch đã `SUCCESS`).
+Sau khi giao dịch `SUCCESS`, Payment Service báo sang Order Service và đơn **tự chuyển sang `CONFIRMED`**, admin không cần bấm xác nhận (xem mục "Đồng bộ từ thanh toán" trong `backend/README-order.md`).
+
+### Tiền về muộn
+
+Khách có thể trả tiền xong khi đơn đã bị hủy hoặc hết hạn giữ hàng (giao dịch đã `FAILED`). Vì tiền đã bị trừ thật, giao dịch vẫn được ghi `SUCCESS` và hệ thống **tự tạo yêu cầu hoàn toàn bộ số tiền** (`PENDING`, admin xử lý ở trang Thanh toán); khách nhận thông báo và trang kết quả ghi rõ tiền sẽ được hoàn. VNPay báo lặp không tạo thêm yêu cầu.
 
 ## Cài đặt
 

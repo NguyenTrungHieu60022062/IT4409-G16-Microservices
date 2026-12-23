@@ -62,3 +62,5 @@ order:
   expiration-scan-interval-ms: ${ORDER_EXPIRATION_SCAN_MS:60000}
   # Chu kỳ đối soát vận đơn (dự phòng khi shipping-service báo trạng thái bị lỗi)
   shipment-sync-interval-ms: ${ORDER_SHIPMENT_SYNC_MS:300000}
+  # Chu kỳ đối soát thanh toán đơn trả trước (dự phòng khi payment-service báo bị lỗi); phải ngắn hơn thời gian giữ hàng
+  payment-sync-interval-ms: ${ORDER_PAYMENT_SYNC_MS:60000}

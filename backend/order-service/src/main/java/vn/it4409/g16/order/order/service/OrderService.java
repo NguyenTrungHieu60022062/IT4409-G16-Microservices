@@ -51,8 +51,9 @@ import vn.it4409.g16.order.web.ApiException;
  * 1. Lấy giá + tồn kho từ Product Service (không tin giá từ client).
  * 2. Giữ hàng (reservation, hết hạn sau TTL của Product Service) -> nếu lỗi thì KHÔNG lưu đơn.
  * 3. Lưu đơn PENDING rồi tạo giao dịch PENDING ở Payment Service (lỗi chỉ ghi log, tạo lại khi xác nhận).
- * 4. Admin xác nhận -> bắt buộc có giao dịch (đơn trả trước phải SUCCESS) -> confirm reservation
- *    (trừ kho thật) -> tạo vận đơn ở Shipping Service.
+ * 4. Xác nhận -> bắt buộc có giao dịch (đơn trả trước phải SUCCESS) -> confirm reservation
+ *    (trừ kho thật) -> tạo vận đơn ở Shipping Service. Đơn COD do admin xác nhận; đơn trả trước tự
+ *    xác nhận khi giao dịch SUCCESS (Payment Service báo sang, job đối soát làm dự phòng).
  * 5. SHIPPING bắt buộc có vận đơn; COMPLETED với COD -> ghi nhận đã thu tiền.
  *    Vận đơn DELIVERED -> đơn tự COMPLETED (Shipping Service báo sang, job đối soát làm dự phòng).
  * 6. Hủy/hết hạn -> release reservation và hủy giao dịch (đã thu tiền thì tạo yêu cầu hoàn tiền).
@@ -357,6 +358,42 @@ public class OrderService {
             payments.completePayment(order.getId(), "Thu tiền khi giao hàng - đơn " + order.getOrderCode());
         }
         order.transitionTo(OrderStatus.COMPLETED, actorId, reason);
+    }
+
+    // ------------------------------------------------------------------ đồng bộ từ thanh toán
+
+    /**
+     * Payment Service báo trạng thái giao dịch (hoặc job đối soát đọc được): SUCCESS -> đơn trả trước
+     * đang PENDING tự chuyển CONFIRMED. confirmLocked đọc lại giao dịch từ Payment Service nên không
+     * tin riêng lời báo. Đơn đã CANCELLED/EXPIRED -> gọi hủy giao dịch để Payment Service tạo yêu cầu hoàn
+     * tiền (trường hợp lần hủy trước bị lỗi). COD, trạng thái khác thì bỏ qua; gọi lại nhiều lần là an toàn.
+     * noRollbackFor: giống updateStatus, đơn hết hạn giữ hàng vẫn phải được lưu EXPIRED.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public OrderResponse syncPaymentStatus(UUID orderId, String paymentStatus) {
+        CustomerOrder order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::notFound);
+        OrderStatus before = order.getStatus();
+        if (paymentStatus == null || !"SUCCESS".equalsIgnoreCase(paymentStatus.trim())
+                || order.getPaymentMethod() == PaymentMethod.COD) {
+            return OrderResponse.from(order);
+        }
+        if (before == OrderStatus.CANCELLED || before == OrderStatus.EXPIRED) {
+            payments.cancelPayment(orderId, "Khách thanh toán khi đơn đã hủy hoặc hết hạn");
+        } else if (before == OrderStatus.PENDING) {
+            try {
+                confirmLocked(order, null, "Tự động xác nhận: đơn đã được thanh toán");
+            } finally {
+                publishIfChanged(order, before);
+            }
+        }
+        return OrderResponse.from(order);
+    }
+
+    /** Đơn trả trước còn trong hạn giữ hàng: job đối soát dùng khi lời báo từ Payment Service bị lỡ. */
+    @Transactional(readOnly = true)
+    public List<UUID> findOrdersAwaitingPayment(int page, int size) {
+        return orders.findIdsAwaitingPayment(
+                OrderStatus.PENDING, PaymentMethod.COD, OffsetDateTime.now(), PageRequest.of(page, size));
     }
 
     // ------------------------------------------------------------------ đồng bộ từ vận đơn

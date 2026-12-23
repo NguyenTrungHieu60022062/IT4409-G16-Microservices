@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -34,6 +35,7 @@ import vn.it4409.g16.order.order.client.PaymentClient.PaymentView;
 import vn.it4409.g16.order.order.client.ProductClient;
 import vn.it4409.g16.order.order.client.ProductClient.ProductSummary;
 import vn.it4409.g16.order.order.client.ProductClient.ReservationResult;
+import vn.it4409.g16.order.order.client.ProductServiceException;
 import vn.it4409.g16.order.order.client.ShippingClient;
 import vn.it4409.g16.order.order.client.ShippingClient.ShipmentView;
 import vn.it4409.g16.order.order.dto.OrderDtos.CreateOrderRequest;
@@ -225,6 +227,74 @@ class OrderPaymentShippingFlowTest {
         order.attachReservation(order.getReservationId(), OffsetDateTime.now().minusMinutes(1));
 
         assertEquals(true, service.expireIfDue(order.getId()));
+        verify(payments).cancelPayment(eq(order.getId()), anyString());
+        assertEquals(OrderStatus.EXPIRED, onlyEvent().status());
+    }
+
+    // ------------------------------------------------------------------ đồng bộ từ thanh toán
+
+    @Test
+    void paidPrepaidOrderIsConfirmedAutomaticallyAndOnlyOnce() {
+        CustomerOrder order = storedOrder(PaymentMethod.BANK_CARD);
+        when(payments.ensurePayment(any(), any(), any(), any())).thenReturn(payment("SUCCESS", "BANK_CARD"));
+        when(shipping.ensureShipment(order)).thenReturn(
+                new ShipmentView(UUID.randomUUID(), "SP-AUTO", order.getId(), "WAITING_PICKUP"));
+
+        OrderResponse response = service.syncPaymentStatus(order.getId(), "SUCCESS");
+        service.syncPaymentStatus(order.getId(), "SUCCESS");
+
+        assertEquals(OrderStatus.CONFIRMED, response.status());
+        assertEquals("SP-AUTO", response.trackingCode());
+        verify(products, times(1)).confirmReservation(order.getReservationId());
+        assertEquals(OrderStatus.CONFIRMED, onlyEvent().status());
+    }
+
+    @Test
+    void paymentReportIsVerifiedAgainstPaymentService() {
+        CustomerOrder order = storedOrder(PaymentMethod.E_WALLET);
+        when(payments.ensurePayment(any(), any(), any(), any())).thenReturn(payment("PENDING", "E_WALLET"));
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.syncPaymentStatus(order.getId(), "SUCCESS"));
+
+        assertEquals("PAYMENT_NOT_COMPLETED", e.code());
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+        verify(products, never()).confirmReservation(any());
+    }
+
+    @Test
+    void paymentSyncIgnoresCodAndOtherStatusesAndRefundsClosedOrders() {
+        CustomerOrder cod = storedOrder(PaymentMethod.COD);
+        service.syncPaymentStatus(cod.getId(), "SUCCESS");
+        assertEquals(OrderStatus.PENDING, cod.getStatus());
+
+        CustomerOrder unpaid = storedOrder(PaymentMethod.BANK_CARD);
+        service.syncPaymentStatus(unpaid.getId(), "FAILED");
+        assertEquals(OrderStatus.PENDING, unpaid.getStatus());
+
+        CustomerOrder cancelled = storedOrder(PaymentMethod.BANK_CARD);
+        cancelled.transitionTo(OrderStatus.CANCELLED, USER, null);
+        service.syncPaymentStatus(cancelled.getId(), "SUCCESS");
+        assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
+        // Tiền về khi đơn đã đóng -> nhờ Payment Service tạo yêu cầu hoàn tiền.
+        verify(payments, times(1)).cancelPayment(any(), anyString());
+        verify(payments).cancelPayment(eq(cancelled.getId()), anyString());
+
+        verify(products, never()).confirmReservation(any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void paidOrderWithExpiredReservationExpiresAndRequestsRefund() {
+        CustomerOrder order = storedOrder(PaymentMethod.BANK_CARD);
+        when(payments.ensurePayment(any(), any(), any(), any())).thenReturn(payment("SUCCESS", "BANK_CARD"));
+        doThrow(new ProductServiceException(409, "RESERVATION_EXPIRED", "expired"))
+                .when(products).confirmReservation(order.getReservationId());
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.syncPaymentStatus(order.getId(), "SUCCESS"));
+
+        assertEquals("ORDER_EXPIRED", e.code());
         verify(payments).cancelPayment(eq(order.getId()), anyString());
         assertEquals(OrderStatus.EXPIRED, onlyEvent().status());
     }

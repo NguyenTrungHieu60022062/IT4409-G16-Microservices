@@ -26,6 +26,8 @@ Creation queues recipients as `PENDING`; email/push delivery is not implemented,
 
 - `POST /internal/payments`, `GET /internal/payments/orders/{orderId}`, `POST /internal/payments/orders/{orderId}/complete`, `POST /internal/payments/orders/{orderId}/cancel` — used by Order Service only, authenticated with the `X-Internal-Service-Token` header (`ORDER_SERVICE_TOKEN`), not a JWT. Idempotent per order; see `README-order.md`.
 
+After a payment becomes `SUCCESS` (VNPay or admin), Payment Service calls `POST /internal/orders/{orderId}/payment-status` on `ORDER_SERVICE_URL` (same `ORDER_SERVICE_TOKEN`), so a prepaid order moves to `CONFIRMED` by itself. Failures are only logged; Order Service re-syncs periodically.
+
 Payment creation body: `{"orderId":"<order-uuid>","customerId":"<user-uuid>","amount":125000,"paymentMethod":"BANK_TRANSFER"}`. No card credentials are accepted or stored. Payment provider integration is not included; status changes are administrative.
 
 ## Shipping Service (`:8085`)

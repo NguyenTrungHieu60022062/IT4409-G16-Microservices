@@ -15,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 import vn.it4409.g16.order.order.entity.CustomerOrder;
 import vn.it4409.g16.order.order.entity.OrderStatus;
+import vn.it4409.g16.order.order.entity.PaymentMethod;
 
 public interface OrderRepository extends JpaRepository<CustomerOrder, UUID> {
 
@@ -48,6 +49,17 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, UUID> {
             """)
     List<UUID> findExpiredIds(
             @Param("status") OrderStatus status,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable);
+
+    @Query("""
+            select o.id from CustomerOrder o
+            where o.status = :status and o.paymentMethod <> :excluded and o.reservationExpiresAt >= :now
+            order by o.reservationExpiresAt asc, o.id
+            """)
+    List<UUID> findIdsAwaitingPayment(
+            @Param("status") OrderStatus status,
+            @Param("excluded") PaymentMethod excluded,
             @Param("now") OffsetDateTime now,
             Pageable pageable);
 

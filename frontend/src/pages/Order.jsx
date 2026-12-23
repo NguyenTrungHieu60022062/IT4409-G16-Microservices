@@ -207,7 +207,7 @@ export default function Order() {
         `Đã tạo đơn ${created.orderCode}. Hàng được giữ đến ${date(created.reservationExpiresAt)}; ` +
           (created.paymentMethod === "COD"
             ? "đơn sẽ tự hết hạn nếu chưa được xác nhận."
-            : "cần thanh toán trước khi đơn được xác nhận, nếu không đơn sẽ tự hết hạn.")
+            : "đơn sẽ tự được xác nhận khi thanh toán thành công, nếu không thanh toán kịp đơn sẽ tự hết hạn.")
       );
       await Promise.all([load(), loadCart()]);
     } catch (err) {

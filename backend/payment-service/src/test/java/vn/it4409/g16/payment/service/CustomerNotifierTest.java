@@ -24,7 +24,7 @@ class CustomerNotifierTest {
 
     private PaymentResult result(boolean success, String detail) {
         return new PaymentResult("payment:1:X", UUID.randomUUID(), UUID.randomUUID(), customer, "PAY-1",
-                new BigDecimal("1230000.00"), "BANK_CARD", success, detail);
+                new BigDecimal("1230000.00"), "BANK_CARD", success, detail, false);
     }
 
     @Test
@@ -38,6 +38,17 @@ class CustomerNotifierTest {
         verify(client).send(eq("payment:1:X"), eq(customer), eq("PAYMENT_FAILED"), eq("Thanh toán chưa thành công"),
                 eq("Giao dịch PAY-1 số tiền 1.230.000 ₫ chưa thanh toán được (Khách hàng đã hủy giao dịch)."
                         + " Bạn có thể thử thanh toán lại trong mục Đơn hàng."));
+    }
+
+    @Test
+    void latePaymentTellsCustomerAboutRefund() {
+        when(client.isEnabled()).thenReturn(true);
+        notifier.onPaymentResult(new PaymentResult("payment:1:X", UUID.randomUUID(), UUID.randomUUID(), customer,
+                "PAY-1", new BigDecimal("1230000.00"), "BANK_CARD", true, null, true));
+
+        verify(client).send("payment:1:X", customer, "PAYMENT_SUCCESS", "Đã nhận tiền, đang chờ hoàn lại",
+                "Giao dịch PAY-1 số tiền 1.230.000 ₫ được thanh toán khi đơn hàng đã bị hủy hoặc hết hạn."
+                        + " Chúng tôi đã tạo yêu cầu hoàn lại toàn bộ số tiền này cho bạn.");
     }
 
     @Test

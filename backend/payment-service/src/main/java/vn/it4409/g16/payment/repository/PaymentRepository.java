@@ -74,6 +74,16 @@ public class PaymentRepository {
         return first(db.query("SELECT * FROM payments WHERE gateway_txn_ref=? FOR UPDATE", PAYMENT, txnRef));
     }
 
+    /** Đánh dấu đơn của các giao dịch này đã đóng (hủy/hết hạn); giữ mốc đầu tiên nếu gọi lại. */
+    public void markOrderClosed(UUID orderId) {
+        db.update("UPDATE payments SET order_closed_at=NOW() WHERE order_id=? AND order_closed_at IS NULL", orderId);
+    }
+
+    public boolean isOrderClosed(UUID id) {
+        return Boolean.TRUE.equals(db.queryForObject(
+                "SELECT order_closed_at IS NOT NULL FROM payments WHERE id=?", Boolean.class, id));
+    }
+
     public Optional<Payment> findById(UUID id) {
         return first(db.query("SELECT * FROM payments WHERE id=?", PAYMENT, id));
     }

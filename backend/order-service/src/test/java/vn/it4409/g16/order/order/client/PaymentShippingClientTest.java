@@ -73,6 +73,27 @@ class PaymentShippingClientTest {
     }
 
     @Test
+    void findPaymentReadsStatusOrEmptyWhenMissing() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        PaymentClient client = new PaymentClient(builder, PROPS);
+        UUID orderId = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
+
+        server.expect(requestTo("http://payment/internal/payments/orders/" + orderId))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Internal-Service-Token", "secret-token"))
+                .andRespond(withSuccess("{\"id\":\"" + UUID.randomUUID() + "\",\"status\":\"SUCCESS\"}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://payment/internal/payments/orders/" + missing))
+                .andRespond(withResourceNotFound());
+
+        assertTrue(client.findPayment(orderId).orElseThrow().isPaid());
+        assertTrue(client.findPayment(missing).isEmpty());
+        server.verify();
+    }
+
+    @Test
     void paymentServerErrorBecomesBadGateway() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

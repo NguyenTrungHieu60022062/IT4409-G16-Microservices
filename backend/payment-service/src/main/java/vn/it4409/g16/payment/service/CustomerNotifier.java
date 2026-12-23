@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -26,6 +27,7 @@ public class CustomerNotifier {
         this.notifications = notifications;
     }
 
+    @Order(1)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPaymentResult(PaymentResult event) {
         if (!notifications.isEnabled() || event.customerId() == null) {
@@ -34,7 +36,12 @@ public class CustomerNotifier {
         String amount = money(event.amount());
         String detail = event.detail() == null || event.detail().isBlank() ? "" : " (" + event.detail().trim() + ")";
         try {
-            if (event.success()) {
+            if (event.refunding()) {
+                notifications.send(event.eventKey(), event.customerId(), "PAYMENT_SUCCESS", "Đã nhận tiền, đang chờ hoàn lại",
+                        "Giao dịch " + event.transactionCode() + " số tiền " + amount
+                                + " được thanh toán khi đơn hàng đã bị hủy hoặc hết hạn."
+                                + " Chúng tôi đã tạo yêu cầu hoàn lại toàn bộ số tiền này cho bạn.");
+            } else if (event.success()) {
                 notifications.send(event.eventKey(), event.customerId(), "PAYMENT_SUCCESS", "Thanh toán thành công",
                         "Giao dịch " + event.transactionCode() + " số tiền " + amount
                                 + " đã được thanh toán. Đơn hàng sẽ sớm được xác nhận.");

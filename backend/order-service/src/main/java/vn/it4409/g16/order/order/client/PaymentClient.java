@@ -71,6 +71,21 @@ public class PaymentClient {
         }
     }
 
+    /** Giao dịch mới nhất của đơn; empty nếu đơn chưa có giao dịch nào. */
+    public Optional<PaymentView> findPayment(UUID orderId) {
+        try {
+            return Optional.of(requireValid(restClient.get()
+                    .uri("/internal/payments/orders/{orderId}", orderId)
+                    .header(TOKEN_HEADER, internalToken)
+                    .retrieve()
+                    .body(PaymentView.class)));
+        } catch (HttpClientErrorException.NotFound e) {
+            return Optional.empty();
+        } catch (RestClientException e) {
+            throw translate(e);
+        }
+    }
+
     /**
      * Đơn bị hủy/hết hạn: giao dịch chờ -> FAILED, đã thu tiền -> tạo yêu cầu hoàn tiền.
      * Trả empty nếu đơn chưa có giao dịch nào.
